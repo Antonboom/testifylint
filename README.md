@@ -1237,6 +1237,8 @@ func (s *BalanceSubscriptionSuite) TestUsecase_Success() {
 ```
 
 By default, suite test method names should match `TestMyLogic` or `TestMyLogic_SubTest`.
+To disable receiver name checking, set `--suite-consistency.receiver-name=''`.
+To disable suite test method name checking, set `--suite-consistency.test-name-pattern='.*'`.
 
 Indirect `suite.Run` callbacks are out of scope. The checker only analyzes direct `suite.Run` calls inside top-level test
 functions.

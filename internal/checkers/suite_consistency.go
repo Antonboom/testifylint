@@ -111,28 +111,9 @@ func (checker *SuiteConsistency) checkReceiver(pass *analysis.Pass, fd *ast.Func
 	}
 
 	msg := fmt.Sprintf("suite receiver name %s does not match configured name %s", currentName.Name, checker.receiverName)
-	if identConflictsWithFuncScope(pass, fd, currentName, checker.receiverName) {
+	edits, ok := receiverRenameEdits(pass, fd, currentName, checker.receiverName)
+	if !ok {
 		return newDiagnostic(checker.Name(), currentName, msg)
-	}
-
-	edits := []analysis.TextEdit{{
-		Pos:     currentName.Pos(),
-		End:     currentName.End(),
-		NewText: []byte(checker.receiverName),
-	}}
-	if fd.Body != nil {
-		ast.Inspect(fd.Body, func(node ast.Node) bool {
-			id, ok := node.(*ast.Ident)
-			if !ok || pass.TypesInfo.Uses[id] != pass.TypesInfo.Defs[currentName] {
-				return true
-			}
-			edits = append(edits, analysis.TextEdit{
-				Pos:     id.Pos(),
-				End:     id.End(),
-				NewText: []byte(checker.receiverName),
-			})
-			return true
-		})
 	}
 
 	return newDiagnostic(checker.Name(), currentName, msg, analysis.SuggestedFix{
@@ -174,28 +155,7 @@ func (checker *SuiteConsistency) checkSuiteRunFunc(pass *analysis.Pass,
 		return nil
 	}
 
-	var suiteName string
-	ast.Inspect(fd.Body, func(node ast.Node) bool {
-		switch node.(type) {
-		case nil:
-			return false
-		case *ast.FuncLit:
-			return false
-		}
-
-		ce, ok := node.(*ast.CallExpr)
-		if !ok || len(ce.Args) < 2 {
-			return true
-		}
-
-		se, ok := ce.Fun.(*ast.SelectorExpr)
-		if !ok || !analysisutil.IsObj(pass.TypesInfo, se.Sel, suiteRunObj) {
-			return true
-		}
-
-		suiteName = suiteTypeName(pass.TypesInfo.TypeOf(ce.Args[1]))
-		return suiteName == ""
-	})
+	suiteName := suiteRunName(pass, fd, suiteRunObj)
 	if suiteName == "" {
 		return nil
 	}
@@ -229,6 +189,32 @@ func isValidSuiteRunnerName(name, expectedName string) bool {
 	return suiteRunnerVariantPattern.MatchString(suffix)
 }
 
+func suiteRunName(pass *analysis.Pass, fd *ast.FuncDecl, suiteRunObj types.Object) string {
+	var suiteName string
+	ast.Inspect(fd.Body, func(node ast.Node) bool {
+		switch node.(type) {
+		case nil:
+			return false
+		case *ast.FuncLit:
+			return false
+		}
+
+		ce, ok := node.(*ast.CallExpr)
+		if !ok || len(ce.Args) < 2 {
+			return true
+		}
+
+		se, ok := ce.Fun.(*ast.SelectorExpr)
+		if !ok || !analysisutil.IsObj(pass.TypesInfo, se.Sel, suiteRunObj) {
+			return true
+		}
+
+		suiteName = suiteTypeName(pass.TypesInfo.TypeOf(ce.Args[1]))
+		return suiteName == ""
+	})
+	return suiteName
+}
+
 func suiteTypeName(typ types.Type) string {
 	if typ == nil {
 		return ""
@@ -249,12 +235,17 @@ func suiteTypeName(typ types.Type) string {
 	return named.Obj().Name()
 }
 
-func identConflictsWithFuncScope(pass *analysis.Pass, fd *ast.FuncDecl, original *ast.Ident, proposedName string) bool {
-	originalObj := pass.TypesInfo.Defs[original]
-	if originalObj == nil {
-		return true
+func receiverRenameEdits(pass *analysis.Pass, fd *ast.FuncDecl, original *ast.Ident, proposedName string) ([]analysis.TextEdit, bool) {
+	receiverObj := pass.TypesInfo.Defs[original]
+	if receiverObj == nil {
+		return nil, false
 	}
 
+	edits := []analysis.TextEdit{{
+		Pos:     original.Pos(),
+		End:     original.End(),
+		NewText: []byte(proposedName),
+	}}
 	conflict := false
 	ast.Inspect(fd, func(node ast.Node) bool {
 		if conflict {
@@ -262,17 +253,28 @@ func identConflictsWithFuncScope(pass *analysis.Pass, fd *ast.FuncDecl, original
 		}
 
 		id, ok := node.(*ast.Ident)
-		if !ok || id.Name != proposedName {
+		if !ok {
 			return true
 		}
 
-		if obj := pass.TypesInfo.Defs[id]; obj != nil && obj != originalObj {
+		if obj := pass.TypesInfo.Defs[id]; obj != nil && obj != receiverObj && id.Name == proposedName {
 			conflict = true
 			return false
 		}
+
+		if pass.TypesInfo.Uses[id] == receiverObj {
+			edits = append(edits, analysis.TextEdit{
+				Pos:     id.Pos(),
+				End:     id.End(),
+				NewText: []byte(proposedName),
+			})
+		}
 		return true
 	})
-	return conflict
+	if conflict {
+		return nil, false
+	}
+	return edits, true
 }
 
 func methodExists(pass *analysis.Pass, fd *ast.FuncDecl, methodName string) bool {
