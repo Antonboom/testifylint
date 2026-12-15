@@ -164,7 +164,7 @@ func (checker Formatter) checkFmtAssertion(pass *analysis.Pass, call *CallMeta) 
 		var fixes []analysis.SuggestedFix
 		if noFormatArgs {
 			fixes = append(fixes, analysis.SuggestedFix{
-				Message: fmt.Sprintf("Remove empty message and use `%s`", call.Fn.NameFTrimmed),
+				Message: fmt.Sprintf("Remove empty message and use %#q", call.Fn.NameFTrimmed),
 				TextEdits: []analysis.TextEdit{
 					newReplaceFnTextEdit(call.Fn, call.Fn.NameFTrimmed),
 					newRemoveLastArgTextEdit(pass, call.Args),
