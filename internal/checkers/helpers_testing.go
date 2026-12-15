@@ -3,6 +3,9 @@ package checkers
 import (
 	"go/ast"
 	"go/types"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -36,19 +39,21 @@ func hasTestingTParam(pass *analysis.Pass, ft *ast.FuncType) bool {
 	return false
 }
 
-// hasStdTestingTParam reports whether the function type has a parameter of type *testing.T
-// from the standard library. Unlike hasTestingTParam, this does not require testify assert
-// or require packages to be imported.
-func hasStdTestingTParam(pass *analysis.Pass, ft *ast.FuncType) bool {
-	if ft == nil || ft.Params == nil {
+// isStdTestFunc identifies top-level Go tests with the signature func(*testing.T).
+func isStdTestFunc(pass *analysis.Pass, fd *ast.FuncDecl) bool {
+	if fd.Recv != nil || fd.Body == nil || fd.Type.Params.NumFields() != 1 ||
+		fd.Type.Results.NumFields() != 0 || fd.Type.TypeParams.NumFields() != 0 {
 		return false
 	}
-	for _, param := range ft.Params.List {
-		if isStdTestingTType(pass, param.Type) {
-			return true
-		}
-	}
-	return false
+	return isStdTestName(fd.Name.Name) &&
+		strings.HasSuffix(pass.Fset.PositionFor(fd.Pos(), false).Filename, "_test.go") &&
+		isStdTestingTType(pass, fd.Type.Params.List[0].Type)
+}
+
+func isStdTestName(name string) bool {
+	suffix, ok := strings.CutPrefix(name, "Test")
+	first, _ := utf8.DecodeRuneInString(suffix)
+	return ok && !unicode.IsLower(first)
 }
 
 // isStdTestingTType reports whether the expression has type *testing.T from the standard library.
@@ -57,11 +62,11 @@ func isStdTestingTType(pass *analysis.Pass, expr ast.Expr) bool {
 	if t == nil {
 		return false
 	}
-	ptr, ok := t.(*types.Pointer)
+	ptr, ok := types.Unalias(t).(*types.Pointer)
 	if !ok {
 		return false
 	}
-	named, ok := ptr.Elem().(*types.Named)
+	named, ok := types.Unalias(ptr.Elem()).(*types.Named)
 	if !ok {
 		return false
 	}

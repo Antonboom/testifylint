@@ -3,13 +3,14 @@ package checkers
 import (
 	"fmt"
 	"go/ast"
-	"go/token"
 	"go/types"
 	"regexp"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/ast/inspector"
+	"golang.org/x/tools/go/types/typeutil"
 
 	"github.com/Antonboom/testifylint/internal/analysisutil"
 	"github.com/Antonboom/testifylint/internal/testify"
@@ -39,28 +40,29 @@ var (
 
 // SuiteConsistency detects inconsistent suite-related names:
 //   - top-level suite runner names should be Test<SuiteName> or Test<SuiteName>_<Variant>;
-//   - suite receiver names should be consistent;
+//   - each suite type should use one of the configured receiver names consistently;
 //   - suite test method names should match the configured pattern.
 //
-// Indirect suite.Run callbacks are intentionally out of scope. The checker only analyzes direct
-// suite.Run calls inside top-level test functions, which matches Go's own test discovery model.
+// The runner check looks for direct suite.Run calls in top-level Go tests
+// that run a single named suite type.
 type SuiteConsistency struct {
-	receiverName   string
-	testNameRegexp *regexp.Regexp
+	receiverNames       []string
+	testNameRegexp      *regexp.Regexp
+	suiteTHelperEnabled bool
 }
 
 // NewSuiteConsistency constructs SuiteConsistency checker.
 func NewSuiteConsistency() *SuiteConsistency {
 	return &SuiteConsistency{
-		receiverName:   DefaultSuiteConsistencyReceiverName,
+		receiverNames:  []string{DefaultSuiteConsistencyReceiverName},
 		testNameRegexp: DefaultSuiteConsistencyTestNamePattern,
 	}
 }
 
 func (*SuiteConsistency) Name() string { return "suite-consistency" }
 
-func (checker *SuiteConsistency) SetReceiverName(name string) *SuiteConsistency {
-	checker.receiverName = name
+func (checker *SuiteConsistency) SetReceiverNames(names []string) *SuiteConsistency {
+	checker.receiverNames = names
 	return checker
 }
 
@@ -69,60 +71,118 @@ func (checker *SuiteConsistency) SetTestNamePattern(pattern *regexp.Regexp) *Sui
 	return checker
 }
 
+func (checker *SuiteConsistency) SetSuiteTHelperEnabled(enabled bool) *SuiteConsistency {
+	checker.suiteTHelperEnabled = enabled
+	return checker
+}
+
 func (checker *SuiteConsistency) Check(pass *analysis.Pass, insp *inspector.Inspector) (diagnostics []analysis.Diagnostic) {
 	suiteRunObj := analysisutil.ObjectOf(pass.Pkg, testify.SuitePkgPath, "Run")
+	suiteIface := analysisutil.ObjectOf(pass.Pkg, testify.SuitePkgPath, "TestingSuite")
+	if suiteIface == nil {
+		suiteIface = analysisutil.ObjectOfDependency(pass.Pkg, testify.SuitePkgPath, "TestingSuite")
+	}
+	if suiteIface == nil {
+		return nil
+	}
 
+	runnerRenames := make(map[string][]int)
+	var receiverMethods []*ast.FuncDecl
 	insp.Preorder([]ast.Node{(*ast.FuncDecl)(nil)}, func(node ast.Node) {
 		fd := node.(*ast.FuncDecl)
 
-		if isSuiteMethod(pass, fd) {
-			if diag := checker.checkReceiver(pass, fd); diag != nil {
-				diagnostics = append(diagnostics, *diag)
+		if fd.Recv.NumFields() == 1 && implements(pass, fd.Recv.List[0].Type, suiteIface) {
+			if len(checker.receiverNames) != 0 {
+				receiverMethods = append(receiverMethods, fd)
 			}
-			if diag := checker.checkTestMethodName(pass, fd); diag != nil {
+			if diag := checker.checkTestMethodName(fd); diag != nil {
 				diagnostics = append(diagnostics, *diag)
 			}
 		}
 
 		if suiteRunObj != nil {
-			if diag := checker.checkSuiteRunFunc(pass, fd, suiteRunObj); diag != nil {
+			if diag, rename := checker.checkSuiteRunFunc(pass, fd, suiteRunObj); diag != nil {
+				if rename != "" {
+					runnerRenames[rename] = append(runnerRenames[rename], len(diagnostics))
+				}
 				diagnostics = append(diagnostics, *diag)
 			}
 		}
 	})
 
+	diagnostics = append(diagnostics, checker.checkReceivers(pass, receiverMethods)...)
+
+	for _, indexes := range runnerRenames {
+		if len(indexes) > 1 {
+			for _, i := range indexes {
+				diagnostics[i].SuggestedFixes = nil
+			}
+		}
+	}
+
 	return diagnostics
 }
 
-func (checker *SuiteConsistency) checkReceiver(pass *analysis.Pass, fd *ast.FuncDecl) *analysis.Diagnostic {
-	if checker.receiverName == "" {
-		return nil
+func (checker *SuiteConsistency) checkReceivers(
+	pass *analysis.Pass, methods []*ast.FuncDecl,
+) (diagnostics []analysis.Diagnostic) {
+	// Prefer the highest-priority allowed name already used by each suite.
+	priorities := make(map[*types.TypeName]int)
+	for _, fd := range methods {
+		recv := fd.Recv.List[0]
+		if len(recv.Names) == 0 {
+			continue
+		}
+		priority := slices.Index(checker.receiverNames, recv.Names[0].Name)
+		if priority < 0 {
+			continue
+		}
+		suite := suiteTypeName(pass.TypesInfo.TypeOf(recv.Type))
+		if current, ok := priorities[suite]; !ok || priority < current {
+			priorities[suite] = priority
+		}
 	}
 
+	for _, fd := range methods {
+		suite := suiteTypeName(pass.TypesInfo.TypeOf(fd.Recv.List[0].Type))
+		expectedName := checker.receiverNames[priorities[suite]]
+		if diag := checker.checkReceiver(pass, fd, expectedName); diag != nil {
+			diagnostics = append(diagnostics, *diag)
+		}
+	}
+	return diagnostics
+}
+
+func (checker *SuiteConsistency) checkReceiver(pass *analysis.Pass, fd *ast.FuncDecl, expectedName string) *analysis.Diagnostic {
 	rcv := fd.Recv.List[0]
 	if len(rcv.Names) != 1 || rcv.Names[0] == nil {
-		msg := "suite receiver should be named " + checker.receiverName
+		msg := "suite receiver should be named " + expectedName
 		return newDiagnostic(checker.Name(), fd, msg)
 	}
 
 	currentName := rcv.Names[0]
-	if currentName.Name == checker.receiverName {
+	if currentName.Name == expectedName {
 		return nil
 	}
 
-	msg := fmt.Sprintf("suite receiver name %s does not match configured name %s", currentName.Name, checker.receiverName)
-	edits, ok := receiverRenameEdits(pass, fd, currentName, checker.receiverName)
-	if !ok {
+	msg := fmt.Sprintf("suite receiver name %s does not match configured name %s", currentName.Name, expectedName)
+	if checker.suiteTHelperEnabled && isSuiteMethod(pass, fd) && missingSuiteHelperCall(pass, fd) != "" {
+		// Let suite-thelper insert the call before renaming its receiver.
+		return newDiagnostic(checker.Name(), currentName, msg)
+	}
+
+	edits := receiverRenameEdits(pass, fd, currentName, expectedName)
+	if edits == nil {
 		return newDiagnostic(checker.Name(), currentName, msg)
 	}
 
 	return newDiagnostic(checker.Name(), currentName, msg, analysis.SuggestedFix{
-		Message:   "Rename receiver to " + checker.receiverName,
+		Message:   "Rename receiver to " + expectedName,
 		TextEdits: edits,
 	})
 }
 
-func (checker *SuiteConsistency) checkTestMethodName(pass *analysis.Pass, fd *ast.FuncDecl) *analysis.Diagnostic {
+func (checker *SuiteConsistency) checkTestMethodName(fd *ast.FuncDecl) *analysis.Diagnostic {
 	if fd.Name == nil || !isSuiteTestMethod(fd.Name.Name) || checker.testNameRegexp == nil {
 		return nil
 	}
@@ -130,51 +190,42 @@ func (checker *SuiteConsistency) checkTestMethodName(pass *analysis.Pass, fd *as
 		return nil
 	}
 
-	msg := fmt.Sprintf("suite test method name %s does not match pattern %s", fd.Name.Name, checker.testNameRegexp.String())
-
-	const legacyPrefix = "Test_"
-	if !strings.HasPrefix(fd.Name.Name, legacyPrefix) {
-		return newDiagnostic(checker.Name(), fd.Name, msg)
-	}
-
-	proposedName := "Test" + strings.TrimPrefix(fd.Name.Name, legacyPrefix)
-	if !checker.testNameRegexp.MatchString(proposedName) || methodExists(pass, fd, proposedName) {
-		return newDiagnostic(checker.Name(), fd.Name, msg)
-	}
-
-	return newDiagnostic(checker.Name(), fd.Name, msg, analysis.SuggestedFix{
-		Message:   "Rename to " + proposedName,
-		TextEdits: renameObjectEdits(pass, pass.TypesInfo.Defs[fd.Name], proposedName),
-	})
+	msg := fmt.Sprintf("suite test method name %s does not match pattern %s", fd.Name.Name, checker.testNameRegexp)
+	return newDiagnostic(checker.Name(), fd.Name, msg)
 }
 
 func (checker *SuiteConsistency) checkSuiteRunFunc(pass *analysis.Pass,
 	fd *ast.FuncDecl, suiteRunObj types.Object,
-) *analysis.Diagnostic {
-	if fd.Name == nil || fd.Recv != nil || !strings.HasPrefix(fd.Name.Name, "Test") || !hasStdTestingTParam(pass, fd.Type) {
-		return nil
+) (diag *analysis.Diagnostic, fixName string) {
+	if !isStdTestFunc(pass, fd) {
+		return nil, ""
 	}
 
-	suiteName := suiteRunName(pass, fd, suiteRunObj)
-	if suiteName == "" {
-		return nil
+	suiteType := singleSuiteRunType(pass, fd.Body, suiteRunObj)
+	if suiteType == nil {
+		return nil, ""
 	}
 
-	expectedName := "Test" + suiteName
-	if isValidSuiteRunnerName(fd.Name.Name, expectedName) {
-		return nil
+	expectedName := "Test" + suiteType.Name()
+	if !isStdTestName(expectedName) || isValidSuiteRunnerName(fd.Name.Name, expectedName) {
+		return nil, ""
 	}
 
 	msg := fmt.Sprintf("suite test function name %s does not match suite name (expected %s or %s_<Variant>)",
 		fd.Name.Name, expectedName, expectedName)
-	if strings.HasPrefix(fd.Name.Name, expectedName+"_") || packageScopeNameExists(pass, expectedName) {
-		return newDiagnostic(checker.Name(), fd.Name, msg)
+	if strings.HasPrefix(fd.Name.Name, expectedName+"_") {
+		return newDiagnostic(checker.Name(), fd.Name, msg), ""
+	}
+
+	edits := runnerRenameEdits(pass, fd.Name, expectedName)
+	if edits == nil {
+		return newDiagnostic(checker.Name(), fd.Name, msg), ""
 	}
 
 	return newDiagnostic(checker.Name(), fd.Name, msg, analysis.SuggestedFix{
 		Message:   "Rename to " + expectedName,
-		TextEdits: renameObjectEdits(pass, pass.TypesInfo.Defs[fd.Name], expectedName),
-	})
+		TextEdits: edits,
+	}), expectedName
 }
 
 func isValidSuiteRunnerName(name, expectedName string) bool {
@@ -189,56 +240,53 @@ func isValidSuiteRunnerName(name, expectedName string) bool {
 	return suiteRunnerVariantPattern.MatchString(suffix)
 }
 
-func suiteRunName(pass *analysis.Pass, fd *ast.FuncDecl, suiteRunObj types.Object) string {
-	var suiteName string
-	ast.Inspect(fd.Body, func(node ast.Node) bool {
-		switch node.(type) {
-		case nil:
-			return false
-		case *ast.FuncLit:
+func singleSuiteRunType(pass *analysis.Pass, body *ast.BlockStmt, suiteRunObj types.Object) *types.TypeName {
+	var suiteType *types.TypeName
+	ambiguous := false
+	ast.Inspect(body, func(node ast.Node) bool {
+		if _, nested := node.(*ast.FuncLit); nested || ambiguous {
 			return false
 		}
 
 		ce, ok := node.(*ast.CallExpr)
-		if !ok || len(ce.Args) < 2 {
+		if !ok || len(ce.Args) != 2 || typeutil.Callee(pass.TypesInfo, ce) != suiteRunObj {
 			return true
 		}
 
-		se, ok := ce.Fun.(*ast.SelectorExpr)
-		if !ok || !analysisutil.IsObj(pass.TypesInfo, se.Sel, suiteRunObj) {
-			return true
+		typ := suiteTypeName(pass.TypesInfo.TypeOf(ce.Args[1]))
+		if typ == nil || (suiteType != nil && typ != suiteType) {
+			ambiguous = true
+			return false
 		}
-
-		suiteName = suiteTypeName(pass.TypesInfo.TypeOf(ce.Args[1]))
-		return suiteName == ""
+		suiteType = typ
+		return true
 	})
-	return suiteName
+	if ambiguous {
+		return nil
+	}
+	return suiteType
 }
 
-func suiteTypeName(typ types.Type) string {
+func suiteTypeName(typ types.Type) *types.TypeName {
 	if typ == nil {
-		return ""
+		return nil
 	}
 	typ = types.Unalias(typ)
-	for {
-		ptr, ok := typ.(*types.Pointer)
-		if !ok {
-			break
-		}
+	if ptr, ok := typ.(*types.Pointer); ok {
 		typ = types.Unalias(ptr.Elem())
 	}
 
 	named, ok := typ.(*types.Named)
-	if !ok {
-		return ""
+	if !ok || types.IsInterface(named) {
+		return nil
 	}
-	return named.Obj().Name()
+	return named.Obj()
 }
 
-func receiverRenameEdits(pass *analysis.Pass, fd *ast.FuncDecl, original *ast.Ident, proposedName string) ([]analysis.TextEdit, bool) {
+func receiverRenameEdits(pass *analysis.Pass, fd *ast.FuncDecl, original *ast.Ident, proposedName string) []analysis.TextEdit {
 	receiverObj := pass.TypesInfo.Defs[original]
 	if receiverObj == nil {
-		return nil, false
+		return nil
 	}
 
 	edits := []analysis.TextEdit{{
@@ -257,7 +305,9 @@ func receiverRenameEdits(pass *analysis.Pass, fd *ast.FuncDecl, original *ast.Id
 			return true
 		}
 
-		if obj := pass.TypesInfo.Defs[id]; obj != nil && obj != receiverObj && id.Name == proposedName {
+		// Introducing a receiver with this name can both collide with local
+		// declarations and shadow existing uses of an outer name.
+		if id.Name == proposedName && (pass.TypesInfo.Defs[id] != nil || pass.TypesInfo.Uses[id] != nil) {
 			conflict = true
 			return false
 		}
@@ -272,38 +322,35 @@ func receiverRenameEdits(pass *analysis.Pass, fd *ast.FuncDecl, original *ast.Id
 		return true
 	})
 	if conflict {
-		return nil, false
-	}
-	return edits, true
-}
-
-func methodExists(pass *analysis.Pass, fd *ast.FuncDecl, methodName string) bool {
-	rcvType := pass.TypesInfo.TypeOf(fd.Recv.List[0].Type)
-	if rcvType == nil {
-		return true
-	}
-
-	obj, _, _ := types.LookupFieldOrMethod(rcvType, true, pass.Pkg, methodName)
-	return obj != nil
-}
-
-func packageScopeNameExists(pass *analysis.Pass, name string) bool {
-	return pass.Pkg.Scope().Lookup(name) != nil
-}
-
-func renameObjectEdits(pass *analysis.Pass, obj types.Object, proposedName string) []analysis.TextEdit {
-	if obj == nil {
 		return nil
+	}
+	return edits
+}
+
+func runnerRenameEdits(pass *analysis.Pass, name *ast.Ident, proposedName string) []analysis.TextEdit {
+	obj := pass.TypesInfo.Defs[name]
+	if obj == nil || pass.Pkg.Scope().Lookup(proposedName) != nil {
+		return nil
+	}
+	for _, file := range pass.Files {
+		if scope := pass.TypesInfo.Scopes[file]; scope != nil && scope.Lookup(proposedName) != nil {
+			return nil
+		}
 	}
 
 	edits := []analysis.TextEdit{{
-		Pos:     obj.Pos(),
-		End:     obj.Pos() + token.Pos(len(obj.Name())),
+		Pos:     name.Pos(),
+		End:     name.End(),
 		NewText: []byte(proposedName),
 	}}
 	for id, useObj := range pass.TypesInfo.Uses {
 		if useObj != obj {
 			continue
+		}
+		if scope := pass.Pkg.Scope().Innermost(id.Pos()); scope != nil {
+			if _, shadow := scope.LookupParent(proposedName, id.Pos()); shadow != nil {
+				return nil
+			}
 		}
 		edits = append(edits, analysis.TextEdit{
 			Pos:     id.Pos(),
@@ -312,12 +359,4 @@ func renameObjectEdits(pass *analysis.Pass, obj types.Object, proposedName strin
 		})
 	}
 	return edits
-}
-
-// IsValidSuiteConsistencyReceiverName reports whether name can be used as a configured
-// suite receiver identifier.
-//
-// A valid receiver name must be a Go identifier and cannot be the blank identifier "_".
-func IsValidSuiteConsistencyReceiverName(name string) bool {
-	return token.IsIdentifier(name) && name != "_"
 }

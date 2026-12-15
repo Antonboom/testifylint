@@ -73,7 +73,7 @@ $ testifylint --expected-actual.pattern="^wanted$" ./...
 $ testifylint --formatter.check-format-string --formatter.require-f-funcs --formatter.require-string-msg ./...
 $ testifylint --go-require.ignore-http-handlers ./...
 $ testifylint --require-error.fn-pattern="^(Errorf?|NoErrorf?)$" ./...
-$ testifylint --suite-consistency.receiver-name=s --suite-consistency.test-name-pattern='^Test[A-Z][a-zA-Z0-9]*(_[A-Z][a-zA-Z0-9]*)*$' ./...
+$ testifylint --enable=suite-consistency --suite-consistency.receiver-names=s,cs,ds --suite-consistency.test-name-pattern='^Test[A-Z][a-zA-Z0-9]*(_[A-Z][a-zA-Z0-9]*)*$' ./...
 $ testifylint --suite-extra-assert-call.mode=require ./...
 $ testifylint --time-compare.suppress-calls-pattern="UTC|Round" ./...
 ```
@@ -1236,16 +1236,23 @@ func (s *BalanceSubscriptionSuite) TestUsecase_Success() {
 }
 ```
 
-By default, suite test method names should match `TestMyLogic` or `TestMyLogic_SubTest`.
-To disable receiver name checking, set `--suite-consistency.receiver-name=''`.
+Each suite type should use one receiver name consistently across its methods. The default allowed name is `s`.
+Use `--suite-consistency.receiver-names=s,cs,ds` to let individual suite types use different names.
+For each suite, the checker expects the first name in the list that the suite already uses.
+If the suite uses none of the allowed names, the checker expects the first name in the list.
+Suite test method names default to `TestMyLogic`, with optional suffixes such as `TestMyLogic_SubTest_AnotherCase`.
+To disable receiver name checking, set `--suite-consistency.receiver-names=''`.
 To disable suite test method name checking, set `--suite-consistency.test-name-pattern='.*'`.
 
-Indirect `suite.Run` callbacks are out of scope. The checker only analyzes direct `suite.Run` calls inside top-level test
-functions.
+The runner check looks for direct `suite.Run` calls outside nested functions in a top-level Go test.
+It requires a single named suite type and accepts `Test<SuiteName>` with optional variant suffixes.
+Suite names that would produce an invalid Go test name are skipped.
 
-**Autofix**: partially (runner function, named receiver, and the `Test_...` legacy method prefix). <br>
+**Autofix**: partially (runner function and named receiver when the rename is safe). When `suite-thelper` inserts a missing
+`Helper()` call, the receiver rename is available on the next pass. <br>
 **Enabled by default**: false. <br>
-**Reason**: Just unification of approach.
+**Reason**: Consistent suite naming. <br>
+**Related issues**: [#48](https://github.com/Antonboom/testifylint/issues/48)
 
 ---
 

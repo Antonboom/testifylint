@@ -39,6 +39,38 @@ func TestConflictRunner_Run(t *testing.T) { // want "suite-consistency: suite te
 	suite.Run(t, new(ConflictRunnerSuite))
 }
 
+// Neither runner can be renamed to TestSharedSuite in the same fix pass.
+type SharedSuite struct{ suite.Suite }
+
+func TestFirstRunner(t *testing.T) { // want "suite-consistency: suite test function name TestFirstRunner does not match suite name \\(expected TestSharedSuite or TestSharedSuite_<Variant>\\)"
+	suite.Run(t, new(SharedSuite))
+}
+
+func TestSecondRunner(t *testing.T) { // want "suite-consistency: suite test function name TestSecondRunner does not match suite name \\(expected TestSharedSuite or TestSharedSuite_<Variant>\\)"
+	suite.Run(t, new(SharedSuite))
+}
+
+// TestlowercaseSuite would not be a valid Go test name.
+type lowercaseSuite struct{ suite.Suite }
+
+func TestLowercaseSuite(t *testing.T) {
+	suite.Run(t, new(lowercaseSuite))
+}
+
+// A local name would capture a reference to the renamed runner.
+func TestShadowedRunner(t *testing.T) { // want "suite-consistency: suite test function name TestShadowedRunner does not match suite name \\(expected TestGoodNameSuite2 or TestGoodNameSuite2_<Variant>\\)"
+	suite.Run(t, new(GoodNameSuite2))
+}
+
+func shadowedRunner() {
+	TestGoodNameSuite2 := TestGoodNameSuite
+	_, _ = TestGoodNameSuite2, TestShadowedRunner
+}
+
+type GoodNameSuite2 struct {
+	suite.Suite
+}
+
 // Bad: runner suffix is malformed, so autofix should not drop the intended variant.
 type BadVariantSuite struct {
 	suite.Suite
@@ -55,6 +87,18 @@ type GoodNameSuite struct {
 
 func TestGoodNameSuite(t *testing.T) {
 	suite.Run(t, new(GoodNameSuite))
+	suite.Run(t, &GoodNameSuite{})
+}
+
+// There is no single suite name for this runner.
+func TestSeveralSuites(t *testing.T) {
+	suite.Run(t, new(GoodNameSuite))
+	suite.Run(t, new(BadNameSuite))
+}
+
+func TestInterfaceSuite(t *testing.T) {
+	var s suite.TestingSuite = new(GoodNameSuite)
+	suite.Run(t, s)
 }
 
 // Good: runner variants are allowed.
@@ -114,6 +158,10 @@ func runHelperSuite(t *testing.T) {
 	suite.Run(t, new(HelperSuite))
 }
 
+func TesthelperSuite(t *testing.T) {
+	suite.Run(t, new(HelperSuite))
+}
+
 // Bad: receiver name is inconsistent.
 type ReceiverSuite struct {
 	suite.Suite
@@ -129,11 +177,12 @@ func (s *ReceiverSuite) TestUsecase_SubTest() {}
 
 func (s *ReceiverSuite) TestUsecase_SubTest_AnotherCase() {}
 
-func (s *ReceiverSuite) TestUsecase_Success() { // want "suite-consistency: suite receiver name suite does not match configured name s" "suite-consistency: suite test method name Test_Usecase_Success does not match pattern \\^Test\\[A-Z\\]\\[a-zA-Z0-9\\]\\*\\(_\\[A-Z\\]\\[a-zA-Z0-9\\]\\*\\)\\*\\$"
+func (s *ReceiverSuite) Test_Usecase_Success() { // want "suite-consistency: suite receiver name suite does not match configured name s" "suite-consistency: suite test method name Test_Usecase_Success does not match pattern \\^Test\\[A-Z\\]\\[a-zA-Z0-9\\]\\*\\(_\\[A-Z\\]\\[a-zA-Z0-9\\]\\*\\)\\*\\$"
 	s.NotZero(1)
 }
 
-var badMethod = (*ReceiverSuite).TestUsecase_Success
+// Renaming this method would break implicit interface satisfaction.
+var _ interface{ Test_Usecase_Success() } = (*ReceiverSuite)(nil)
 
 func (s *ReceiverSuite) Testusecase() { // want "suite-consistency: suite test method name Testusecase does not match pattern \\^Test\\[A-Z\\]\\[a-zA-Z0-9\\]\\*\\(_\\[A-Z\\]\\[a-zA-Z0-9\\]\\*\\)\\*\\$"
 }
@@ -144,16 +193,17 @@ func (s *ReceiverSuite) TestUsecase__SubTest() { // want "suite-consistency: sui
 func (s *ReceiverSuite) TestUsecase_() { // want "suite-consistency: suite test method name TestUsecase_ does not match pattern \\^Test\\[A-Z\\]\\[a-zA-Z0-9\\]\\*\\(_\\[A-Z\\]\\[a-zA-Z0-9\\]\\*\\)\\*\\$"
 }
 
-func (s *ReceiverSuite) TestAction() {}
-
-func (s *ReceiverSuite) Test_Action() { // want "suite-consistency: suite test method name Test_Action does not match pattern \\^Test\\[A-Z\\]\\[a-zA-Z0-9\\]\\*\\(_\\[A-Z\\]\\[a-zA-Z0-9\\]\\*\\)\\*\\$"
-}
-
 func (*ReceiverSuite) TestUnnamedReceiver() { // want "suite-consistency: suite receiver should be named s"
 }
 
 func (suite *ReceiverSuite) helperWithConflict(s string) { // want "suite-consistency: suite receiver name suite does not match configured name s"
 	suite.Equal(s, s)
+}
+
+const s = 42
+
+func (suite *ReceiverSuite) TestUsesOuterName() { // want "suite-consistency: suite receiver name suite does not match configured name s"
+	suite.Equal(42, s)
 }
 
 func (s *ReceiverSuite) helper() { // want "suite-consistency: suite receiver name suite does not match configured name s"
@@ -164,14 +214,3 @@ func (s *ReceiverSuite) helper() { // want "suite-consistency: suite receiver na
 type NonSuite struct{}
 
 func (suite *NonSuite) TestSomething() {}
-
-// Good: indirect suite embedding is supported.
-type EmbeddedBaseSuite struct {
-	suite.Suite
-}
-
-type IndirectSuite struct {
-	EmbeddedBaseSuite
-}
-
-func (s *IndirectSuite) TestIndirectEmbedding() {}

@@ -10,6 +10,21 @@ import (
 	"github.com/Antonboom/testifylint/internal/config"
 )
 
+func TestReceiverNamesValue_Set(t *testing.T) {
+	var names config.ReceiverNamesValue
+	if err := names.Set("s, cs,ds"); err != nil || names.String() != "s,cs,ds" {
+		t.Fatalf("got %q, err %v", names, err)
+	}
+	for _, invalid := range []string{"s,,ds", "s,_", "s,func", "s,s"} {
+		if err := names.Set(invalid); err == nil || names.String() != "s,cs,ds" {
+			t.Fatalf("after setting %q: got %q, err %v", invalid, names, err)
+		}
+	}
+	if err := names.Set(""); err != nil || len(names) != 0 {
+		t.Fatalf("got %q, err %v", names, err)
+	}
+}
+
 func TestKnownCheckersValue_Set(t *testing.T) {
 	cases := []struct {
 		name     string

@@ -199,8 +199,23 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			flags: map[string]string{
 				"disable-all":                         "true",
 				"enable":                              checkers.NewSuiteConsistency().Name(),
-				"suite-consistency.receiver-name":     "suite",
+				"suite-consistency.receiver-names":    "suite",
 				"suite-consistency.test-name-pattern": `^Test_[A-Z][a-zA-Z0-9]*$`,
+			},
+		},
+		{
+			dir: "suite-consistency-receiver-names",
+			flags: map[string]string{
+				"disable-all":                      "true",
+				"enable":                           checkers.NewSuiteConsistency().Name(),
+				"suite-consistency.receiver-names": "s,cs,ds",
+			},
+		},
+		{
+			dir: "suite-consistency-issue48",
+			flags: map[string]string{
+				"disable-all": "true",
+				"enable":      "suite-consistency,suite-thelper",
 			},
 		},
 		{

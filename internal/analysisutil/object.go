@@ -21,6 +21,24 @@ func ObjectOf(pkg *types.Package, objPkg, objName string) types.Object {
 	return nil
 }
 
+// ObjectOfDependency also searches transitive imports.
+func ObjectOfDependency(pkg *types.Package, objPkg, objName string) types.Object {
+	seen := make(map[*types.Package]bool)
+	work := []*types.Package{pkg}
+	for len(work) > 0 {
+		pkg, work = work[0], work[1:]
+		if seen[pkg] {
+			continue
+		}
+		seen[pkg] = true
+		if trimVendor(pkg.Path()) == objPkg {
+			return pkg.Scope().Lookup(objName)
+		}
+		work = append(work, pkg.Imports()...)
+	}
+	return nil
+}
+
 // IsObj returns true if expression is identifier which notes to given types.Object.
 // Useful in combination with types.Universe objects.
 func IsObj(typesInfo *types.Info, expr ast.Expr, expected types.Object) bool {

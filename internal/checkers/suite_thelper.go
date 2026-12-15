@@ -29,27 +29,12 @@ func (checker SuiteTHelper) Check(pass *analysis.Pass, insp *inspector.Inspector
 			return
 		}
 
-		if ident := fd.Name; ident == nil || isSuiteTestMethod(ident.Name) || isSuiteServiceMethod(ident.Name) {
+		helperCallStr := missingSuiteHelperCall(pass, fd)
+		if helperCallStr == "" {
 			return
 		}
-
-		if !fnContainsAssertions(pass, fd) {
-			return
-		}
-
-		rcv := fd.Recv.List[0]
-		if len(rcv.Names) != 1 || rcv.Names[0] == nil {
-			return
-		}
-		rcvName := rcv.Names[0].Name
-
-		helperCallStr := rcvName + ".T().Helper()"
 
 		firstStmt := fd.Body.List[0]
-		if analysisutil.NodeString(pass.Fset, firstStmt) == helperCallStr {
-			return
-		}
-
 		msg := "suite helper method must start with " + helperCallStr
 		d := newDiagnostic(checker.Name(), fd, msg, analysis.SuggestedFix{
 			Message: fmt.Sprintf("Insert %#q", helperCallStr),
@@ -64,4 +49,21 @@ func (checker SuiteTHelper) Check(pass *analysis.Pass, insp *inspector.Inspector
 		diagnostics = append(diagnostics, *d)
 	})
 	return diagnostics
+}
+
+// missingSuiteHelperCall returns the call to insert in a suite method, if needed.
+func missingSuiteHelperCall(pass *analysis.Pass, fd *ast.FuncDecl) string {
+	if ident := fd.Name; ident == nil || isSuiteTestMethod(ident.Name) || isSuiteServiceMethod(ident.Name) {
+		return ""
+	}
+	names := fd.Recv.List[0].Names
+	if len(names) != 1 || names[0] == nil || names[0].Name == "_" || !fnContainsAssertions(pass, fd) {
+		return ""
+	}
+
+	call := names[0].Name + ".T().Helper()"
+	if analysisutil.NodeString(pass.Fset, fd.Body.List[0]) == call {
+		return ""
+	}
+	return call
 }

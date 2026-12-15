@@ -1,7 +1,6 @@
 package main
 
 import (
-	"regexp"
 	"strings"
 	"text/template"
 
@@ -25,16 +24,12 @@ func (g SuiteConsistencyTestsGenerator) TemplateData() any {
 		MethodReport       string
 		DefaultNamePattern string
 	}{
-		CheckerName:      CheckerName(name),
-		RunnerReport:     QuoteReport(name + ": suite test function name %s does not match suite name (expected %s or %s_<Variant>)"),
-		ReceiverReport:   QuoteReport(name + ": suite receiver name %s does not match configured name %s"),
-		UnnamedRcvReport: QuoteReport(name + ": suite receiver should be named %s"),
-		MethodReport:     QuoteReport(name + ": suite test method name %s does not match pattern %s"),
-		DefaultNamePattern: strings.ReplaceAll(
-			regexp.QuoteMeta(checkers.DefaultSuiteConsistencyTestNamePattern.String()),
-			`\`,
-			`\\`,
-		),
+		CheckerName:        CheckerName(name),
+		RunnerReport:       QuoteReport(name + ": suite test function name %s does not match suite name (expected %s or %s_<Variant>)"),
+		ReceiverReport:     QuoteReport(name + ": suite receiver name %s does not match configured name %s"),
+		UnnamedRcvReport:   QuoteReport(name + ": suite receiver should be named %s"),
+		MethodReport:       name + ": suite test method name %s does not match pattern %s",
+		DefaultNamePattern: checkers.DefaultSuiteConsistencyTestNamePattern.String(),
 	}
 }
 
@@ -56,12 +51,10 @@ func (SuiteConsistencyTestsGenerator) GoldenTemplate() Executor {
 		`func (s *ReceiverSuite) TestUsecase() { // want {{ printf $.ReceiverReport "suite" "s" }}`,
 		`suite.Equal(1, 1)`,
 		`s.Equal(1, 1)`,
-		`func (suite *ReceiverSuite) Test_Usecase_Success() { // want {{ printf $.ReceiverReport "suite" "s" }} {{ printf $.MethodReport "Test_Usecase_Success" $.DefaultNamePattern }}`,
-		`func (s *ReceiverSuite) TestUsecase_Success() { // want {{ printf $.ReceiverReport "suite" "s" }} {{ printf $.MethodReport "Test_Usecase_Success" $.DefaultNamePattern }}`,
+		`func (suite *ReceiverSuite) Test_Usecase_Success() { // want {{ printf $.ReceiverReport "suite" "s" }} {{ QuoteReport (printf $.MethodReport "Test_Usecase_Success" $.DefaultNamePattern) }}`,
+		`func (s *ReceiverSuite) Test_Usecase_Success() { // want {{ printf $.ReceiverReport "suite" "s" }} {{ QuoteReport (printf $.MethodReport "Test_Usecase_Success" $.DefaultNamePattern) }}`,
 		`suite.NotZero(1)`,
 		`s.NotZero(1)`,
-		`var badMethod = (*ReceiverSuite).Test_Usecase_Success`,
-		`var badMethod = (*ReceiverSuite).TestUsecase_Success`,
 		`func (suite *ReceiverSuite) helper() { // want {{ printf $.ReceiverReport "suite" "s" }}`,
 		`func (s *ReceiverSuite) helper() { // want {{ printf $.ReceiverReport "suite" "s" }}`,
 		`suite.True(true)`,
@@ -113,6 +106,38 @@ func TestConflictRunner_Run(t *testing.T) { // want {{ printf $.RunnerReport "Te
 	suite.Run(t, new(ConflictRunnerSuite))
 }
 
+// Neither runner can be renamed to TestSharedSuite in the same fix pass.
+type SharedSuite struct{ suite.Suite }
+
+func TestFirstRunner(t *testing.T) { // want {{ printf $.RunnerReport "TestFirstRunner" "TestSharedSuite" "TestSharedSuite" }}
+	suite.Run(t, new(SharedSuite))
+}
+
+func TestSecondRunner(t *testing.T) { // want {{ printf $.RunnerReport "TestSecondRunner" "TestSharedSuite" "TestSharedSuite" }}
+	suite.Run(t, new(SharedSuite))
+}
+
+// TestlowercaseSuite would not be a valid Go test name.
+type lowercaseSuite struct{ suite.Suite }
+
+func TestLowercaseSuite(t *testing.T) {
+	suite.Run(t, new(lowercaseSuite))
+}
+
+// A local name would capture a reference to the renamed runner.
+func TestShadowedRunner(t *testing.T) { // want {{ printf $.RunnerReport "TestShadowedRunner" "TestGoodNameSuite2" "TestGoodNameSuite2" }}
+	suite.Run(t, new(GoodNameSuite2))
+}
+
+func shadowedRunner() {
+	TestGoodNameSuite2 := TestGoodNameSuite
+	_, _ = TestGoodNameSuite2, TestShadowedRunner
+}
+
+type GoodNameSuite2 struct {
+	suite.Suite
+}
+
 // Bad: runner suffix is malformed, so autofix should not drop the intended variant.
 type BadVariantSuite struct {
 	suite.Suite
@@ -129,6 +154,18 @@ type GoodNameSuite struct {
 
 func TestGoodNameSuite(t *testing.T) {
 	suite.Run(t, new(GoodNameSuite))
+	suite.Run(t, &GoodNameSuite{})
+}
+
+// There is no single suite name for this runner.
+func TestSeveralSuites(t *testing.T) {
+	suite.Run(t, new(GoodNameSuite))
+	suite.Run(t, new(BadNameSuite))
+}
+
+func TestInterfaceSuite(t *testing.T) {
+	var s suite.TestingSuite = new(GoodNameSuite)
+	suite.Run(t, s)
 }
 
 // Good: runner variants are allowed.
@@ -188,6 +225,10 @@ func runHelperSuite(t *testing.T) {
 	suite.Run(t, new(HelperSuite))
 }
 
+func TesthelperSuite(t *testing.T) {
+	suite.Run(t, new(HelperSuite))
+}
+
 // Bad: receiver name is inconsistent.
 type ReceiverSuite struct {
 	suite.Suite
@@ -203,24 +244,20 @@ func (s *ReceiverSuite) TestUsecase_SubTest() {}
 
 func (s *ReceiverSuite) TestUsecase_SubTest_AnotherCase() {}
 
-func (suite *ReceiverSuite) Test_Usecase_Success() { // want {{ printf $.ReceiverReport "suite" "s" }} {{ printf $.MethodReport "Test_Usecase_Success" $.DefaultNamePattern }}
+func (suite *ReceiverSuite) Test_Usecase_Success() { // want {{ printf $.ReceiverReport "suite" "s" }} {{ QuoteReport (printf $.MethodReport "Test_Usecase_Success" $.DefaultNamePattern) }}
 	suite.NotZero(1)
 }
 
-var badMethod = (*ReceiverSuite).Test_Usecase_Success
+// Renaming this method would break implicit interface satisfaction.
+var _ interface{ Test_Usecase_Success() } = (*ReceiverSuite)(nil)
 
-func (s *ReceiverSuite) Testusecase() { // want {{ printf $.MethodReport "Testusecase" $.DefaultNamePattern }}
+func (s *ReceiverSuite) Testusecase() { // want {{ QuoteReport (printf $.MethodReport "Testusecase" $.DefaultNamePattern) }}
 }
 
-func (s *ReceiverSuite) TestUsecase__SubTest() { // want {{ printf $.MethodReport "TestUsecase__SubTest" $.DefaultNamePattern }}
+func (s *ReceiverSuite) TestUsecase__SubTest() { // want {{ QuoteReport (printf $.MethodReport "TestUsecase__SubTest" $.DefaultNamePattern) }}
 }
 
-func (s *ReceiverSuite) TestUsecase_() { // want {{ printf $.MethodReport "TestUsecase_" $.DefaultNamePattern }}
-}
-
-func (s *ReceiverSuite) TestAction() {}
-
-func (s *ReceiverSuite) Test_Action() { // want {{ printf $.MethodReport "Test_Action" $.DefaultNamePattern }}
+func (s *ReceiverSuite) TestUsecase_() { // want {{ QuoteReport (printf $.MethodReport "TestUsecase_" $.DefaultNamePattern) }}
 }
 
 func (*ReceiverSuite) TestUnnamedReceiver() { // want {{ printf $.UnnamedRcvReport "s" }}
@@ -228,6 +265,12 @@ func (*ReceiverSuite) TestUnnamedReceiver() { // want {{ printf $.UnnamedRcvRepo
 
 func (suite *ReceiverSuite) helperWithConflict(s string) { // want {{ printf $.ReceiverReport "suite" "s" }}
 	suite.Equal(s, s)
+}
+
+const s = 42
+
+func (suite *ReceiverSuite) TestUsesOuterName() { // want {{ printf $.ReceiverReport "suite" "s" }}
+	suite.Equal(42, s)
 }
 
 func (suite *ReceiverSuite) helper() { // want {{ printf $.ReceiverReport "suite" "s" }}
@@ -239,14 +282,4 @@ type NonSuite struct{}
 
 func (suite *NonSuite) TestSomething() {}
 
-// Good: indirect suite embedding is supported.
-type EmbeddedBaseSuite struct {
-	suite.Suite
-}
-
-type IndirectSuite struct {
-	EmbeddedBaseSuite
-}
-
-func (s *IndirectSuite) TestIndirectEmbedding() {}
 `

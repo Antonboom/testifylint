@@ -36,7 +36,7 @@ func NewDefault() Config {
 			Mode: checkers.DefaultSuiteExtraAssertCallMode,
 		},
 		SuiteConsistency: SuiteConsistencyConfig{
-			ReceiverName:    checkers.DefaultSuiteConsistencyReceiverName,
+			ReceiverNames:   ReceiverNamesValue{checkers.DefaultSuiteConsistencyReceiverName},
 			TestNamePattern: RegexpValue{Regexp: checkers.DefaultSuiteConsistencyTestNamePattern},
 		},
 		TimeCompare: TimeCompareConfig{
@@ -96,7 +96,7 @@ type SuiteExtraAssertCallConfig struct {
 
 // SuiteConsistencyConfig implements configuration of checkers.SuiteConsistency.
 type SuiteConsistencyConfig struct {
-	ReceiverName    string
+	ReceiverNames   ReceiverNamesValue
 	TestNamePattern RegexpValue
 }
 
@@ -132,9 +132,8 @@ func (cfg Config) Validate() error {
 		}
 	}
 
-	if cfg.SuiteConsistency.ReceiverName != "" &&
-		!checkers.IsValidSuiteConsistencyReceiverName(cfg.SuiteConsistency.ReceiverName) {
-		return errors.New("suite-consistency.receiver-name must be valid non-blank identifier")
+	if err := cfg.SuiteConsistency.ReceiverNames.validate(); err != nil {
+		return fmt.Errorf("suite-consistency.receiver-names: %w", err)
 	}
 
 	return nil
@@ -177,9 +176,9 @@ func BindToFlags(cfg *Config, fs *flag.FlagSet) {
 		"suite-extra-assert-call.mode",
 		"to require or remove extra Assert() call")
 
-	fs.StringVar(&cfg.SuiteConsistency.ReceiverName,
-		"suite-consistency.receiver-name", checkers.DefaultSuiteConsistencyReceiverName,
-		"expected suite receiver name")
+	fs.Var(&cfg.SuiteConsistency.ReceiverNames,
+		"suite-consistency.receiver-names",
+		"comma-separated allowed suite receiver names, in preference order")
 	fs.Var(&cfg.SuiteConsistency.TestNamePattern,
 		"suite-consistency.test-name-pattern",
 		"regexp for suite test method names")

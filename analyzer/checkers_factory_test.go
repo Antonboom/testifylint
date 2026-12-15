@@ -87,7 +87,7 @@ func Test_newCheckers(t *testing.T) {
 		SetRequireFFuncs(false).
 		SetRequireStringMsg(false))
 	suiteConsistencyWithoutOptions := checkers.AdvancedChecker(checkers.NewSuiteConsistency().
-		SetReceiverName("").
+		SetReceiverNames(nil).
 		SetTestNamePattern(nil))
 
 	cases := []struct {
@@ -248,14 +248,14 @@ func Test_newCheckers(t *testing.T) {
 				DisableAll:      true,
 				EnabledCheckers: config.KnownCheckersValue{checkers.NewSuiteConsistency().Name()},
 				SuiteConsistency: config.SuiteConsistencyConfig{
-					ReceiverName:    "suite",
+					ReceiverNames:   config.ReceiverNamesValue{"suite", "s"},
 					TestNamePattern: config.RegexpValue{Regexp: suiteTestNamePattern},
 				},
 			},
 			expRegular: []checkers.RegularChecker{},
 			expAdvanced: []checkers.AdvancedChecker{
 				checkers.NewSuiteConsistency().
-					SetReceiverName("suite").
+					SetReceiverNames([]string{"suite", "s"}).
 					SetTestNamePattern(suiteTestNamePattern),
 			},
 		},
