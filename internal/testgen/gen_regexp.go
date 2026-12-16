@@ -95,13 +95,18 @@ type (
 
 func (testStringer) String() string { return "42" }
 
-func assertRegexpGeneric[T ~string](t *testing.T, rx T, str string) {
+func assertRegexpGeneric[T string | *regexp.Regexp](t *testing.T, rx T, str string) {
 	assert.Regexp(t, rx, str)
 	assert.NotRegexp(t, rx, str)
+	req.Regexp(t, rx, str)
 }
 
-func assertRegexpGenericWithPointer[T ~int | *regexp.Regexp](t *testing.T, rx T, str string) {
-	req.Regexp(t, rx, str)
+func assertRegexpGenericWithInt[T ~int | *regexp.Regexp](t *testing.T, rx T, str string) {
+	req.Regexp(t, rx, str) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+}
+
+func assertRegexpGenericWithDefinedString[T ~string](t *testing.T, rx T, str string) {
+	assert.Regexp(t, rx, str) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
 }
 
 func assertRegexpGenericInvalid[T ~int | ~[]byte](t *testing.T, rx T, str string) {

@@ -56,7 +56,7 @@ func (checker Regexp) Check(pass *analysis.Pass, call *CallMeta) *analysis.Diagn
 func isRegexpPatternType(t types.Type, assertionPkg *types.Package) bool {
 	switch t := types.Unalias(t).(type) {
 	case *types.TypeParam:
-		return canBeRegexpPattern(t.Constraint().Underlying().(*types.Interface), assertionPkg)
+		return hasOnlyRegexpPatternTypes(t, assertionPkg)
 	case *types.Basic:
 		return t.Info()&types.IsString != 0
 	case *types.Pointer:
@@ -66,11 +66,7 @@ func isRegexpPatternType(t types.Type, assertionPkg *types.Package) bool {
 	}
 }
 
-func canBeRegexpPattern(constraint *types.Interface, assertionPkg *types.Package) bool {
-	if types.Satisfies(types.Typ[types.String], constraint) {
-		return true
-	}
-
+func hasOnlyRegexpPatternTypes(param *types.TypeParam, assertionPkg *types.Package) bool {
 	// assert imports regexp directly. require reaches it through assert.
 	rx := analysisutil.ObjectOf(assertionPkg, "regexp", "Regexp")
 	if rx == nil {
@@ -78,5 +74,14 @@ func canBeRegexpPattern(constraint *types.Interface, assertionPkg *types.Package
 			rx = analysisutil.ObjectOf(assertRegexp.Pkg(), "regexp", "Regexp")
 		}
 	}
-	return rx == nil || types.Satisfies(types.NewPointer(rx.Type()), constraint)
+	if rx == nil {
+		return true
+	}
+
+	allowed := types.NewUnion([]*types.Term{
+		types.NewTerm(false, types.Typ[types.String]),
+		types.NewTerm(false, types.NewPointer(rx.Type())),
+	})
+	constraint := types.NewInterfaceType(nil, []types.Type{allowed}).Complete()
+	return types.Satisfies(param, constraint)
 }
