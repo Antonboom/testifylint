@@ -106,7 +106,7 @@ https://golangci-lint.run/docs/linters/configuration/#testifylint
 | [mock-expect](#mock-expect)                         | ✅                  | 🤏      |
 | [negative-positive](#negative-positive)             | ✅                  | ✅       |
 | [nil-compare](#nil-compare)                         | ✅                  | ✅       |
-| [regexp](#regexp)                                   | ✅                  | ✅       |
+| [regexp](#regexp)                                   | ✅                  | 🤏      |
 | [require-error](#require-error)                     | ✅                  | ❌       |
 | [suite-broken-parallel](#suite-broken-parallel)     | ✅                  | ✅       |
 | [suite-dont-use-pkg](#suite-dont-use-pkg)           | ✅                  | ✅       |

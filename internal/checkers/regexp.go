@@ -5,25 +5,20 @@ import (
 	"go/types"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/types/typeutil"
 )
 
 // Regexp detects situations like
 //
 //	assert.Regexp(t, regexp.MustCompile(`\[.*\] DEBUG \(.*TestNew.*\): message`), out)
 //	assert.NotRegexp(t, regexp.MustCompile(`\[.*\] TRACE message`), out)
+//	assert.Regexp(t, []byte(`\w+`), out)
 //
 // and requires
 //
 //	assert.Regexp(t, `\[.*\] DEBUG \(.*TestNew.*\): message`, out)
 //	assert.NotRegexp(t, `\[.*\] TRACE message`, out)
-//
-// Also detects situations like
-//
-//	assert.Regexp(t, []byte(`\w+`), str)
-//
-// and requires
-//
-//	assert.Regexp(t, `\w+`, str) // or *regexp.Regexp
+//	assert.Regexp(t, `\w+`, out)
 type Regexp struct{}
 
 // NewRegexp constructs Regexp checker.
@@ -54,18 +49,18 @@ func (checker Regexp) Check(pass *analysis.Pass, call *CallMeta) *analysis.Diagn
 		return newRemoveMustCompileDiagnostic(pass, checker.Name(), call, ce, ce.Args[0])
 	}
 
-	if t := pass.TypesInfo.TypeOf(pattern); t != nil && !isRegexpPatternType(t) {
+	assertionPkg := pass.TypesInfo.ObjectOf(call.Selector.Sel).Pkg()
+	if t := pass.TypesInfo.TypeOf(pattern); t != nil && !isRegexpPatternType(t, assertionPkg) {
 		return newDiagnostic(checker.Name(), call,
 			"use string or *regexp.Regexp as the first argument")
 	}
 	return nil
 }
 
-func isRegexpPatternType(t types.Type) bool {
+func isRegexpPatternType(t types.Type, assertionPkg *types.Package) bool {
 	switch t := types.Unalias(t).(type) {
 	case *types.TypeParam:
-		// The concrete type depends on instantiation, e.g. T ~string can be string.
-		return true
+		return canBeRegexpPattern(t.Constraint().Underlying().(*types.Interface), assertionPkg)
 	case *types.Basic:
 		return t.Info()&types.IsString != 0
 	case *types.Pointer:
@@ -73,4 +68,19 @@ func isRegexpPatternType(t types.Type) bool {
 	default:
 		return false
 	}
+}
+
+func canBeRegexpPattern(constraint *types.Interface, assertionPkg *types.Package) bool {
+	if types.Satisfies(types.Typ[types.String], constraint) {
+		return true
+	}
+
+	// Use Testify's dependencies to find *regexp.Regexp even if the caller does not import regexp.
+	for _, pkg := range typeutil.Dependencies(assertionPkg) {
+		if pkg.Path() == "regexp" {
+			rx := pkg.Scope().Lookup("Regexp")
+			return types.Satisfies(types.NewPointer(rx.Type()), constraint)
+		}
+	}
+	return true
 }

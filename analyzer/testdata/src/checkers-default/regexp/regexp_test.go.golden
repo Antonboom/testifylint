@@ -10,23 +10,29 @@ import (
 	req "github.com/stretchr/testify/require"
 )
 
-type myDefinedString string
-
-type myStrAlias = string
-
-type myRegexpAlias = regexp.Regexp
-
-type myDefinedRegexpPointer *regexp.Regexp
-
-type testStringer struct{}
+type (
+	myDefinedString        string
+	myStrAlias             = string
+	myRegexpAlias          = regexp.Regexp
+	myDefinedRegexpPointer *regexp.Regexp
+	testStringer           struct{}
+	myRxAlias              = *regexp.Regexp
+)
 
 func (testStringer) String() string { return "42" }
-
-type myRxAlias = *regexp.Regexp
 
 func assertRegexpGeneric[T ~string](t *testing.T, rx T, str string) {
 	assert.Regexp(t, rx, str)
 	assert.NotRegexp(t, rx, str)
+}
+
+func assertRegexpGenericWithPointer[T ~int | *regexp.Regexp](t *testing.T, rx T, str string) {
+	req.Regexp(t, rx, str)
+}
+
+func assertRegexpGenericInvalid[T ~int | ~[]byte](t *testing.T, rx T, str string) {
+	assert.Regexp(t, rx, str)    // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+	assert.NotRegexp(t, rx, str) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
 }
 
 func TestRegexpChecker(t *testing.T) {
