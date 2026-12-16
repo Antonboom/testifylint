@@ -5,7 +5,9 @@ import (
 	"go/types"
 
 	"golang.org/x/tools/go/analysis"
-	"golang.org/x/tools/go/types/typeutil"
+
+	"github.com/Antonboom/testifylint/internal/analysisutil"
+	"github.com/Antonboom/testifylint/internal/testify"
 )
 
 // Regexp detects situations like
@@ -69,12 +71,12 @@ func canBeRegexpPattern(constraint *types.Interface, assertionPkg *types.Package
 		return true
 	}
 
-	// Use Testify's dependencies to find *regexp.Regexp even if the caller does not import regexp.
-	for _, pkg := range typeutil.Dependencies(assertionPkg) {
-		if pkg.Path() == "regexp" {
-			rx := pkg.Scope().Lookup("Regexp")
-			return types.Satisfies(types.NewPointer(rx.Type()), constraint)
+	// assert imports regexp directly. require reaches it through assert.
+	rx := analysisutil.ObjectOf(assertionPkg, "regexp", "Regexp")
+	if rx == nil {
+		if assertRegexp := analysisutil.ObjectOf(assertionPkg, testify.AssertPkgPath, "Regexp"); assertRegexp != nil {
+			rx = analysisutil.ObjectOf(assertRegexp.Pkg(), "regexp", "Regexp")
 		}
 	}
-	return true
+	return rx == nil || types.Satisfies(types.NewPointer(rx.Type()), constraint)
 }

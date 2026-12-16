@@ -33,6 +33,7 @@ func assertRegexpGenericWithPointer[T ~int | *regexp.Regexp](t *testing.T, rx T,
 func assertRegexpGenericInvalid[T ~int | ~[]byte](t *testing.T, rx T, str string) {
 	assert.Regexp(t, rx, str)    // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
 	assert.NotRegexp(t, rx, str) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+	req.Regexp(t, rx, str)       // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
 }
 
 func TestRegexpChecker(t *testing.T) {
