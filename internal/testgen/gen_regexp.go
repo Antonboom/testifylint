@@ -38,96 +38,24 @@ func (g RegexpTestsGenerator) TemplateData() any {
 			},
 		},
 		InvalidTypeAssertions: []Assertion{
-			{
-				Fn:         "Regexp",
-				Argsf:      "[]byte(`\\w+`), out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "NotRegexp",
-				Argsf:      "[]byte(`\\w+`), out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "Regexp",
-				Argsf:      "myDefinedString(`\\w+`), out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "NotRegexp",
-				Argsf:      "myDefinedString(`\\w+`), out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "Regexp",
-				Argsf:      "rxRegexpStructAlias, out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "NotRegexp",
-				Argsf:      "rxRegexpStructAlias, out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "Regexp",
-				Argsf:      "42, out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "NotRegexp",
-				Argsf:      "42, out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "Regexp",
-				Argsf:      "int8(42), out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "NotRegexp",
-				Argsf:      "int8(42), out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "Regexp",
-				Argsf:      "uint8(42), out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "NotRegexp",
-				Argsf:      "uint8(42), out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "Regexp",
-				Argsf:      "42.0, out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "NotRegexp",
-				Argsf:      "42.0, out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "Regexp",
-				Argsf:      "testStringer{}, out",
-				ReportMsgf: reportInvalidArg,
-			},
-			{
-				Fn:         "NotRegexp",
-				Argsf:      "testStringer{}, out",
-				ReportMsgf: reportInvalidArg,
-			},
+			{Fn: "Regexp", Argsf: "[]byte(`\\w+`), out", ReportMsgf: reportInvalidArg},
+			{Fn: "Regexp", Argsf: "myDefinedString(out), `\\w+`", ReportMsgf: reportInvalidArg},
+			{Fn: "Regexp", Argsf: "myRegexpAlias{}, out", ReportMsgf: reportInvalidArg},
+			{Fn: "Regexp", Argsf: "myDefinedRegexpPointer(compiledRegexp), out", ReportMsgf: reportInvalidArg},
+			{Fn: "NotRegexp", Argsf: "false, out", ReportMsgf: reportInvalidArg},
+			{Fn: "NotRegexp", Argsf: "42, out", ReportMsgf: reportInvalidArg},
+			{Fn: "NotRegexp", Argsf: "int8(42), out", ReportMsgf: reportInvalidArg},
+			{Fn: "NotRegexp", Argsf: "uint8(42), out", ReportMsgf: reportInvalidArg},
+			{Fn: "NotRegexp", Argsf: "42.0, out", ReportMsgf: reportInvalidArg},
+			{Fn: "NotRegexp", Argsf: "testStringer{}, out", ReportMsgf: reportInvalidArg},
 		},
 		ValidAssertions: []Assertion{
 			{Fn: "Regexp", Argsf: "`\\[.*\\] DEBUG \\(.*TestNew.*\\): message`, out"},
 			{Fn: "NotRegexp", Argsf: "`\\[.*\\] TRACE message`, out"},
 			{Fn: "Regexp", Argsf: "myStrAlias(`\\w+`), out"},
-			{Fn: "NotRegexp", Argsf: "myStrAlias(`\\w+`), out"},
-			{Fn: "Regexp", Argsf: "compiledRegexp, out"},
-			{Fn: "NotRegexp", Argsf: "compiledRegexp, out"},
+			{Fn: "Regexp", Argsf: "compiledRegexp, []byte(out)"},
 			{Fn: "Regexp", Argsf: "rxAlias, out"},
-			{Fn: "NotRegexp", Argsf: "rxAlias, out"},
+			{Fn: "NotRegexp", Argsf: "rxPointerToAlias, out"},
 		},
 	}
 }
@@ -153,23 +81,23 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	req "github.com/stretchr/testify/require"
 )
 
 type myDefinedString string
 
 type myStrAlias = string
 
-type myRegexpStructAlias = regexp.Regexp
+type myRegexpAlias = regexp.Regexp
+
+type myDefinedRegexpPointer *regexp.Regexp
 
 type testStringer struct{}
 
 func (testStringer) String() string { return "42" }
 
-// myRxAlias is a type alias for *regexp.Regexp used to verify that alias types are accepted.
 type myRxAlias = *regexp.Regexp
 
-// assertRegexpGeneric demonstrates that a type parameter is accepted conservatively.
-// This differs from aliases such as myStrAlias or myRxAlias, which are handled separately.
 func assertRegexpGeneric[T ~string](t *testing.T, rx T, str string) {
 	assert.Regexp(t, rx, str)
 	assert.NotRegexp(t, rx, str)
@@ -178,8 +106,8 @@ func assertRegexpGeneric[T ~string](t *testing.T, rx T, str string) {
 func {{ .CheckerName.AsTestName }}(t *testing.T) {
 	var out string
 	compiledRegexp := regexp.MustCompile(` + "`" + `\w+` + "`" + `)
-	var rxRegexpStructAlias *myRegexpStructAlias = regexp.MustCompile(` + "`" + `\w+` + "`" + `)
-	var rxAlias myRxAlias = regexp.MustCompile(` + "`" + `\w+` + "`" + `)
+	var rxPointerToAlias *myRegexpAlias = compiledRegexp
+	var rxAlias myRxAlias = compiledRegexp
 
 	// Invalid: regexp.MustCompile usage.
 	{
@@ -201,5 +129,9 @@ func {{ .CheckerName.AsTestName }}(t *testing.T) {
 			{{ NewAssertionExpander.Expand $assrn "assert" "t" nil }}
 		{{- end }}
 	}
+
+	req.Regexp(t, 42, out) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+	req.New(t).NotRegexp(false, out) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+	(*assert.Assertions).Regexp(assert.New(t), compiledRegexp, out)
 }
 `

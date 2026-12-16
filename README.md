@@ -985,15 +985,18 @@ The best option here is to just use `Nil` / `NotNil` (see [details](https://gith
 ❌
 assert.Regexp(t, regexp.MustCompile(`\[.*\] DEBUG \(.*TestNew.*\): message`), out)
 assert.NotRegexp(t, regexp.MustCompile(`\[.*\] TRACE message`), out)
+assert.Regexp(t, []byte(`\w+`), out)
 
 ✅
 assert.Regexp(t, `\[.*\] DEBUG \(.*TestNew.*\): message`, out)
 assert.NotRegexp(t, `\[.*\] TRACE message`, out)
+assert.Regexp(t, `\w+`, out)
 ```
 
-**Autofix**: true. <br>
+**Autofix**: partially (removes unnecessary `regexp.MustCompile`). <br>
 **Enabled by default**: true. <br>
-**Reason**: Code simplification.
+**Reason**: Testify accepts a pattern as a `string` or `*regexp.Regexp`. Other types go through
+`fmt.Sprint`, which can produce an unintended pattern.
 
 ---
 
