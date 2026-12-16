@@ -32,17 +32,11 @@ func (checker Regexp) Check(pass *analysis.Pass, call *CallMeta) *analysis.Diagn
 	case "Regexp", "NotRegexp":
 	}
 
-	// Package functions take TestingT first. Method expressions take an explicit receiver.
-	patternIndex := 0
-	selection := pass.TypesInfo.Selections[call.Selector]
-	if call.IsPkg() || (selection != nil && selection.Kind() == types.MethodExpr) {
-		patternIndex = 1
-	}
-	if len(call.ArgsRaw) <= patternIndex {
+	if len(call.Args) == 0 {
 		return nil
 	}
 
-	pattern := call.ArgsRaw[patternIndex]
+	pattern := call.Args[0]
 
 	ce, ok := pattern.(*ast.CallExpr)
 	if ok && len(ce.Args) == 1 && isRegexpMustCompileCall(pass, ce) {

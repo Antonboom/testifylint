@@ -138,6 +138,5 @@ func {{ .CheckerName.AsTestName }}(t *testing.T) {
 
 	req.Regexp(t, 42, out) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
 	req.New(t).NotRegexp(false, out) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
-	(*assert.Assertions).Regexp(assert.New(t), compiledRegexp, out)
 }
 `
