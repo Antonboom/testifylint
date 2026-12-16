@@ -204,6 +204,14 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			},
 		},
 		{
+			dir:   "suite-consistency-embedded",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewSuiteConsistency().Name()},
+		},
+		{
+			dir:   "suite-consistency-internal-runner",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewSuiteConsistency().Name()},
+		},
+		{
 			dir: "suite-consistency-receiver-names",
 			flags: map[string]string{
 				"disable-all":                      "true",
@@ -212,7 +220,13 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			},
 		},
 		{
-			dir: "suite-consistency-issue48",
+			dir: "suite-consistency-with-dont-use-pkg",
+			flags: map[string]string{
+				"enable": checkers.NewSuiteConsistency().Name(),
+			},
+		},
+		{
+			dir: "suite-consistency-with-thelper",
 			flags: map[string]string{
 				"disable-all": "true",
 				"enable":      "suite-consistency,suite-thelper",

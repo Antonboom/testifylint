@@ -1,4 +1,4 @@
-package suite_consistency_custom
+package suite_consistency_custom_test
 
 import (
 	"testing"

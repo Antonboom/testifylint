@@ -56,6 +56,19 @@ func isStdTestName(name string) bool {
 	return ok && !unicode.IsLower(first)
 }
 
+func isExternalTestPackage(pass *analysis.Pass) bool {
+	if !strings.HasSuffix(pass.Pkg.Name(), "_test") || !strings.HasSuffix(pass.Pkg.Path(), "_test") {
+		return false
+	}
+	// An ordinary package may also have a name and import path ending in "_test".
+	for _, file := range pass.Files {
+		if !strings.HasSuffix(pass.Fset.File(file.FileStart).Name(), "_test.go") {
+			return false
+		}
+	}
+	return true
+}
+
 // isStdTestingTType reports whether the expression has type *testing.T from the standard library.
 func isStdTestingTType(pass *analysis.Pass, expr ast.Expr) bool {
 	t := pass.TypesInfo.TypeOf(expr)

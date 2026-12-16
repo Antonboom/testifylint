@@ -40,6 +40,13 @@ func (TimeCompare) Name() string  { return "time-compare" }
 
 The above code is enough to satisfy the `checkers.Checker` interface.
 
+For a checker implemented entirely by an LLM agent, add the following as the final
+paragraph of the checker's type documentation. Replace `<Agent Name>` with the agent's name.
+
+```go
+// NOTE: It is fully implemented by <Agent Name>.
+```
+
 ### 3) Add the new checker to the `registry` in order of priority
 
 The earlier the checker is in [the registry](internal/checkers/checkers_registry.go), the more priority it is.
@@ -155,6 +162,8 @@ $ task test:checker -- time-compare
 ### 10) Update `README.md`, commit the changes and submit a pull request 🔥
 
 Describe a new checker in [checkers section](./README.md#checkers).
+Match the structure, wording, and level of detail of comparable checker entries.
+Keep examples and explanations concise, and add sections or metadata only where the existing documentation uses them.
 
 ## Pull request conventions
 

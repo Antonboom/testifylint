@@ -67,7 +67,7 @@ func (SuiteConsistencyTestsGenerator) GoldenTemplate() Executor {
 
 const suiteConsistencyTestTmpl = header + `
 
-package {{ .CheckerName.AsPkgName }}
+package {{ .CheckerName.AsPkgName }}_test
 
 import (
 	"testing"

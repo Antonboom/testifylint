@@ -1,6 +1,6 @@
 package suiteconsistency
 
-import "suite-consistency-issue48/base"
+import "suite-consistency-embedded/base"
 
 type EmbeddedSuite struct{ base.Suite }
 

@@ -1208,51 +1208,41 @@ import (
     "github.com/stretchr/testify/suite"
 )
 
+❌
 type BalanceSubscriptionSuite struct {
     suite.Suite
 }
 
-❌
 func TestBalanceSubs_Run(t *testing.T) {
     suite.Run(t, new(BalanceSubscriptionSuite))
 }
 
+func (suite *BalanceSubscriptionSuite) Test_Subscribe() {}
+func (s *BalanceSubscriptionSuite) TestSubscribe__Retry_Timeout() {}
+
 ✅
+type BalanceSubscriptionSuite struct {
+    suite.Suite
+}
+
 func TestBalanceSubscriptionSuite(t *testing.T) {
     suite.Run(t, new(BalanceSubscriptionSuite))
 }
 
-✅
-func TestBalanceSubscriptionSuite_NoSignature(t *testing.T) {
-    suite.Run(t, new(BalanceSubscriptionSuite))
-}
-
-❌
-func (suite *BalanceSubscriptionSuite) Test_Usecase_Success() {
-}
-
-✅
-func (s *BalanceSubscriptionSuite) TestUsecase_Success() {
-}
+func (s *BalanceSubscriptionSuite) TestSubscribe() {}
+func (s *BalanceSubscriptionSuite) TestSubscribe_Retry_Timeout() {}
 ```
 
-Each suite type should use one receiver name consistently across its methods. The default allowed name is `s`.
-Use `--suite-consistency.receiver-names=s,cs,ds` to let individual suite types use different names.
-For each suite, the checker expects the first name in the list that the suite already uses.
-If the suite uses none of the allowed names, the checker expects the first name in the list.
-Suite test method names default to `TestMyLogic`, with optional suffixes such as `TestMyLogic_SubTest_AnotherCase`.
-To disable receiver name checking, set `--suite-consistency.receiver-names=''`.
+1. Each suite type should use one receiver name consistently across its methods. The default allowed name is `s`.
+Use `--suite-consistency.receiver-names=s,cs,ds` to let individual suite types use different names. To disable receiver
+name checking, set `--suite-consistency.receiver-names=''`.
+
+2. Suite test method names default to `TestMyLogic`, with optional suffixes such as `TestMyLogic_SubTest_AnotherCase`.
 To disable suite test method name checking, set `--suite-consistency.test-name-pattern='.*'`.
 
-The runner check looks for direct `suite.Run` calls outside nested functions in a top-level Go test.
-It requires a single named suite type and accepts `Test<SuiteName>` with optional variant suffixes.
-Suite names that would produce an invalid Go test name are skipped.
-
-**Autofix**: partially (runner function and named receiver when the rename is safe). When `suite-thelper` inserts a missing
-`Helper()` call, the receiver rename is available on the next pass. <br>
+**Autofix**: partially (runner functions in external test packages and named receivers when the rename is safe). <br>
 **Enabled by default**: false. <br>
-**Reason**: Consistent suite naming. <br>
-**Related issues**: [#48](https://github.com/Antonboom/testifylint/issues/48)
+**Reason**: Consistent suite implementation. <br>
 
 ---
 

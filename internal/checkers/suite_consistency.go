@@ -45,6 +45,8 @@ var (
 //
 // The runner check looks for direct suite.Run calls in top-level Go tests
 // that run a single named suite type.
+//
+// NOTE: It is fully implemented by Codex.
 type SuiteConsistency struct {
 	receiverNames       []string
 	testNameRegexp      *regexp.Regexp
@@ -213,7 +215,8 @@ func (checker *SuiteConsistency) checkSuiteRunFunc(pass *analysis.Pass,
 
 	msg := fmt.Sprintf("suite test function name %s does not match suite name (expected %s or %s_<Variant>)",
 		fd.Name.Name, expectedName, expectedName)
-	if strings.HasPrefix(fd.Name.Name, expectedName+"_") {
+	// References to an internal test's runner may also occur in the external test package.
+	if !isExternalTestPackage(pass) || strings.HasPrefix(fd.Name.Name, expectedName+"_") {
 		return newDiagnostic(checker.Name(), fd.Name, msg), ""
 	}
 
