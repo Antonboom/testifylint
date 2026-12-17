@@ -111,6 +111,9 @@ and types using the type information from Go's analysis pass. Use the AST to ins
 expression structure where the rule needs it. For example, an import alias should leave
 the identity of a `testify` call unchanged.
 
+When a checker expects Go's analysis pass to provide an expression's type, a diagnostic
+for missing type information can surface unsupported expressions or gaps in the analysis.
+
 ### 8) Improve tests from p.4 if necessary
 
 Check the public signatures in [testify](https://pkg.go.dev/github.com/stretchr/testify)

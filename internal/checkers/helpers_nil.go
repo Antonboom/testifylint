@@ -21,11 +21,5 @@ func isNil(expr ast.Expr) bool {
 }
 
 func isNillableType(t types.Type) bool {
-	switch t.(type) {
-	case nil, *types.Tuple:
-		// There is no single argument type to check.
-		return true
-	}
-
-	return types.AssignableTo(types.Typ[types.UntypedNil], t.Underlying())
+	return t != nil && types.AssignableTo(types.Typ[types.UntypedNil], t.Underlying())
 }
