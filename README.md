@@ -1314,10 +1314,12 @@ assert.False(t, false) // Any bool literal.
 assert.Implements(t, (*any)(nil), new(Conn))
 assert.Negative(t, 42) // Any int literal.
 assert.Nil(t, nil)
+assert.Nil(t, false) // Any non-nillable type.
 assert.NoError(t, nil)
 assert.NotEmpty(t, "value") // Any string literal.
 assert.NotImplements(t, (*any)(nil), new(Conn))
 assert.NotNil(t, nil)
+assert.NotNil(t, "value") // Any non-nillable type.
 assert.NotZero(t, 42)      // Any int literal.
 assert.NotZero(t, "value") // Any string literal.
 assert.NotZero(t, nil)
