@@ -119,7 +119,7 @@ func (checker UselessAssert) Check(pass *analysis.Pass, call *CallMeta) *analysi
 			return nil
 		}
 		arg := call.Args[0]
-		isMeaningless = isNil(arg) || isNonNillableType(pass.TypesInfo.TypeOf(arg))
+		isMeaningless = isNil(arg) || !isNillableType(pass.TypesInfo.TypeOf(arg))
 
 	case "Empty", "NotEmpty":
 		isMeaningless = (len(call.Args) >= 1) && isStringLit(call.Args[0])

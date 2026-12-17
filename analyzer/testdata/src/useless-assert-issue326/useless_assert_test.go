@@ -45,6 +45,10 @@ func checkTypeParameter[T ~int | ~[]byte](t *testing.T, value T) {
 	req.NotNil(t, value)
 }
 
+func checkMultiResult(args func() (assert.TestingT, *int)) {
+	assert.Nil(args())
+}
+
 type nilAssertionSuite struct{ suite.Suite }
 
 func (s *nilAssertionSuite) TestNonNillable() {

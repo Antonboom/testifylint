@@ -20,17 +20,13 @@ func isNil(expr ast.Expr) bool {
 	return isIdentWithName("nil", expr)
 }
 
-func isNonNillableType(t types.Type) bool {
-	if nil == t {
-		return false
+func isNillableType(t types.Type) bool {
+	switch t.(type) {
+	case nil, *types.Tuple:
+		// There is no single argument type to check.
+		return true
 	}
 
-	switch underlying := t.Underlying().(type) {
-	case *types.Array, *types.Struct:
-		return true
-	case *types.Basic:
-		return underlying.Info()&(types.IsBoolean|types.IsNumeric|types.IsString) != 0
-	default:
-		return false
-	}
+	underlying := t.Underlying()
+	return underlying == types.Typ[types.Invalid] || types.AssignableTo(types.Typ[types.UntypedNil], underlying)
 }
