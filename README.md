@@ -996,7 +996,7 @@ assert.Regexp(t, `\w+`, out)
 **Autofix**: partially (removes unnecessary `regexp.MustCompile`). <br>
 **Enabled by default**: true. <br>
 **Reason**: Code simplification when `regexp.MustCompile` is unnecessary and protection against
-unintended patterns. Testify accepts a pattern as a `string` or `*regexp.Regexp`. For other types,
+unintended patterns. `testify` accepts a pattern as a `string` or `*regexp.Regexp`. For other types,
 it compiles the result of `fmt.Sprint`.
 
 ---
