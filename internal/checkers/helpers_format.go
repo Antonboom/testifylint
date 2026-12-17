@@ -3,7 +3,6 @@ package checkers
 import (
 	"bytes"
 	"go/ast"
-	"go/types"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -27,23 +26,14 @@ func formatAsCallArgs(pass *analysis.Pass, args ...ast.Expr) []byte {
 	return buf.Bytes()
 }
 
-// formatAsCast returns bytes for a type-cast expression T(expr), where T is the
-// string form of t relative to the current package.
-func formatAsCast(pass *analysis.Pass, e ast.Expr, t types.Type) []byte {
-	typeName := types.TypeString(t, types.RelativeTo(pass.Pkg))
-	exprStr := analysisutil.NodeString(pass.Fset, e)
-	return []byte(typeName + "(" + exprStr + ")")
-}
-
-func formatWithStringCastForBytes(pass *analysis.Pass, e ast.Expr) []byte {
-	if !hasBytesType(pass, e) {
-		return analysisutil.NodeBytes(pass.Fset, e)
-	}
-
+func formatAsString(pass *analysis.Pass, e ast.Expr) []byte {
 	if se, ok := isBufferBytesCall(pass, e); ok {
 		return []byte(analysisutil.NodeString(pass.Fset, se) + ".String()")
 	}
-	return []byte("string(" + analysisutil.NodeString(pass.Fset, e) + ")")
+	if hasBytesType(pass, e) {
+		return []byte("string(" + analysisutil.NodeString(pass.Fset, e) + ")")
+	}
+	return analysisutil.NodeBytes(pass.Fset, e)
 }
 
 func isBufferBytesCall(pass *analysis.Pass, e ast.Expr) (ast.Node, bool) {

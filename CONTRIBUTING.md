@@ -1,5 +1,14 @@
 # Contribution guideline
 
+## Before implementing a change
+
+Read the issue description, comments, and related issues. Use that history to understand
+why the change is needed, which cases it should cover, and which approaches have already
+been discussed.
+
+For a checker change, inspect the existing checkers that handle the same calls or expressions.
+See whether an existing checker can cover the requested behavior before adding a new one.
+
 ### 1) Install `task`
 
 ```bash
@@ -35,16 +44,17 @@ The above code is enough to satisfy the `checkers.Checker` interface.
 
 The earlier the checker is in [the registry](internal/checkers/checkers_registry.go), the more priority it is.
 
-For example, the `TimeCompare` checker takes precedence over the `empty` and `expected-actual`,
+For example, the `TimeCompare` checker takes precedence over `expected-actual`,
 because its check is more "narrow" and when you fix the warning from `TimeCompare`,
 the rest of the checkers will become irrelevant.
 
+Check whether the new rule overlaps with other checkers. When more than one checker matches
+the same expression, decide which diagnostic should take precedence and add a test that
+exercises the overlap.
+
 ```go
 var registry = checkersRegistry{
-    // ...
     {factory: asCheckerFactory(NewTimeCompare), enabledByDefault: true},
-    // ...
-    {factory: asCheckerFactory(NewEmpty), enabledByDefault: true},
     // ...
     {factory: asCheckerFactory(NewExpectedActual), enabledByDefault: true},
     // ...
@@ -95,11 +105,31 @@ which may be important in some contexts.
 
 Also, pay attention to `internal/checkers/helpers_*.go` files. Try to reuse existing code as much as possible.
 
+Keep the checker logic as simple as the rule allows. A new helper warrants a review of
+its responsibility and the existing helpers it could reuse. Identify functions, methods,
+and types using the type information from Go's analysis pass. Use the AST to inspect
+expression structure where the rule needs it. For example, an import alias should leave
+the identity of a `testify` call unchanged.
+
+When a checker expects Go's analysis pass to provide an expression's type, a diagnostic
+for missing type information can surface unsupported expressions or gaps in the analysis.
+
 ### 8) Improve tests from p.4 if necessary
+
+Check the public signatures in [testify](https://pkg.go.dev/github.com/stretchr/testify)
+and its relevant packages (`assert`, `require`, `mock`, and others) when choosing test
+inputs. Cover calls that should produce a diagnostic, valid calls that should pass, and
+boundary values. For suggested fixes, verify the expected output in the golden file.
 
 Pay attention to `Assertion` and `NewAssertionExpander`, but keep your tests as small as possible.
 Usually 100-200 lines are enough for checker testing. You need to find balance between coverage,
 common sense, and processing of boundary conditions. See existing tests as example.
+
+If an issue-specific regression would clutter the shared checker tests, put it in a separate
+scenario under `analyzer/testdata/src/` and include the issue number in the directory name.
+See [error-is-as-issue231](analyzer/testdata/src/error-is-as-issue231) for an example.
+Register the scenario in `TestTestifyLint_NotDefaultCases` in
+[analyzer_test.go](analyzer/analyzer_test.go) with the flags needed to reproduce it.
 
 For testing checker replacements use [testdata/src/debug](./analyzer/testdata/src/debug).
 
@@ -129,17 +159,28 @@ $ task test:checker -- time-compare
 
 Describe a new checker in [checkers section](./README.md#checkers).
 
+## Pull request conventions
+
+- Use `feat/<name>` for a feature and `fixes/<name>` for a bug fix. Choose a few words
+  that describe the change and join them with hyphens, as in `feat/negative-positive-len`.
+- If a summary helps the reviewer, briefly describe what changed and why. Use concrete
+  details and skip generic filler.
+- Include `Closes #<issue-number>` in the PR body, for example `Closes #231`.
+
+For manual validation before publishing a release, follow the [release checklist](RELEASE_CHECKLIST.md).
+
 # Open for contribution
 
 - [elements-match](#elements-match)
 - [error-compare](#error-compare)
-- [equal-values](#equal-values)
+- [go-require](#go-require)
 - [graceful-teardown](#graceful-teardown)
 - [float-compare](#float-compare)
 - [http-const](#http-const)
 - [http-sugar](#http-sugar)
 - [require-len](#require-len)
 - [suite-test-name](#suite-test-name)
+- [zero](#zero)
 
 ---
 
@@ -163,6 +204,22 @@ Describe a new checker in [checkers section](./README.md#checkers).
 **Autofix**: maybe (depends on implementation difficulty). <br>
 **Enabled by default**: maybe (depends on checker's stability). <br>
 **Reason**: Code simplification.
+
+---
+
+### go-require
+
+Support indirect (not inline) callbacks in `go-require` and `require-error` checkers:
+
+```go
+callback := func() {     // Error from `go-require` needed.
+    assert.Error(t, nil) // But no error from `require-error` is expected.
+    assert.Error(t, nil)
+}
+
+wg.Go(callback)
+go callback()
+```
 
 ---
 
@@ -349,6 +406,23 @@ func (s *HandlersSuite) Test_Usecase_Success()
 func (s *HandlersSuite) TestUsecaseSuccess()
 func (s *HandlersSuite) Test_UsecaseSuccess()
 ```
+
+---
+
+### time-compare
+
+Support compares of "time containers" (structs, slices, arrays, maps, something else?), e.g.
+
+```
+{Fn: "EqualExportedValues", Argsf: "expiringToken{t1}, expiringToken{time.Now()}", ReportMsgf: report},
+```
+
+---
+
+### zero
+
+More cases for `zero` checker:
+https://github.com/Antonboom/testifylint/issues/75#issuecomment-2143826065
 
 ---
 

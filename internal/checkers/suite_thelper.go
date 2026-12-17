@@ -52,7 +52,7 @@ func (checker SuiteTHelper) Check(pass *analysis.Pass, insp *inspector.Inspector
 
 		msg := "suite helper method must start with " + helperCallStr
 		d := newDiagnostic(checker.Name(), fd, msg, analysis.SuggestedFix{
-			Message: fmt.Sprintf("Insert `%s`", helperCallStr),
+			Message: fmt.Sprintf("Insert %#q", helperCallStr),
 			TextEdits: []analysis.TextEdit{
 				{
 					Pos:     firstStmt.Pos(),

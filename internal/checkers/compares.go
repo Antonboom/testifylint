@@ -1,9 +1,12 @@
 package checkers
 
 import (
+	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -32,6 +35,15 @@ import (
 //
 // If `a` and `b` are pointers then `assert.Same`/`NotSame` is required instead,
 // due to the inappropriate recursive nature of `assert.Equal` (based on `reflect.DeepEqual`).
+//
+// Compares also detects and simplifies equivalent `time.Time` comparisons, like
+//
+//	assert.True(t, t1.After(t2))
+//	assert.Greater(t, t1.Compare(t2), 0)
+//	assert.Greater(t, t1, t2)
+//
+// For `assert.Equal(t, 0, t1.Compare(t2))` case `compares` suggests `WithinDuration` as the assertion with the most
+// readable message.
 type Compares struct{}
 
 // NewCompares constructs Compares checker.
@@ -39,6 +51,13 @@ func NewCompares() Compares   { return Compares{} }
 func (Compares) Name() string { return "compares" }
 
 func (checker Compares) Check(pass *analysis.Pass, call *CallMeta) *analysis.Diagnostic {
+	if d := checker.checkBinaryExpr(pass, call); d != nil {
+		return d
+	}
+	return checker.checkTimeCompares(pass, call)
+}
+
+func (checker Compares) checkBinaryExpr(pass *analysis.Pass, call *CallMeta) *analysis.Diagnostic {
 	if len(call.Args) < 1 {
 		return nil
 	}
@@ -64,8 +83,10 @@ func (checker Compares) Check(pass *analysis.Pass, call *CallMeta) *analysis.Dia
 		return nil
 	}
 
-	_, xp := isPointer(pass, be.X)
-	_, yp := isPointer(pass, be.Y)
+	a, b := be.X, be.Y
+
+	_, xp := isPointer(pass, a)
+	_, yp := isPointer(pass, b)
 	if xp && yp {
 		switch proposedFn {
 		case "Equal":
@@ -75,43 +96,88 @@ func (checker Compares) Check(pass *analysis.Pass, call *CallMeta) *analysis.Dia
 		}
 	}
 
-	// When an untyped constant appears in a binary expression, the Go type
-	// checker assigns it the contextual type (e.g., math.MaxInt16 gets type
-	// int32 when compared with an int32 variable). However, when that same
-	// constant is passed as interface{} to a testify function, it reverts to
-	// its default type (int). If the default type differs from the other
-	// operand's type, testify's comparison functions fail at runtime with
-	// "Elements should be the same type".
-	//
-	// Fix: add an explicit cast for any untyped constant whose default type
-	// differs from the contextual type, so both arguments have the same
-	// runtime type when passed as interface{}.
-	xObjType := untypedConstObjectType(pass, be.X)
-	yObjType := untypedConstObjectType(pass, be.Y)
-	xCtxType := pass.TypesInfo.TypeOf(be.X)
-	yCtxType := pass.TypesInfo.TypeOf(be.Y)
-
-	var aBytes, bBytes []byte
-	switch {
-	case xObjType != nil && !types.Identical(types.Default(xObjType), types.Default(xCtxType)):
-		// X is an untyped constant; cast it to its contextual type.
-		aBytes = formatAsCast(pass, be.X, types.Default(xCtxType))
-		bBytes = analysisutil.NodeBytes(pass.Fset, be.Y)
-	case yObjType != nil && !types.Identical(types.Default(yObjType), types.Default(yCtxType)):
-		// Y is an untyped constant; cast it to its contextual type.
-		aBytes = analysisutil.NodeBytes(pass.Fset, be.X)
-		bBytes = formatAsCast(pass, be.Y, types.Default(yCtxType))
-	default:
-		aBytes = analysisutil.NodeBytes(pass.Fset, be.X)
-		bBytes = analysisutil.NodeBytes(pass.Fset, be.Y)
+	left, ok := formatComparesOperand(pass, a)
+	if !ok {
+		return nil
+	}
+	right, ok := formatComparesOperand(pass, b)
+	if !ok {
+		return nil
 	}
 
 	return newUseFunctionDiagnostic(checker.Name(), call, proposedFn,
 		analysis.TextEdit{
-			Pos:     be.X.Pos(),
-			End:     be.Y.End(),
-			NewText: append(append(aBytes, []byte(", ")...), bBytes...),
+			Pos:     a.Pos(),
+			End:     b.End(),
+			NewText: []byte(left + ", " + right),
 		})
+}
+
+func formatComparesOperand(pass *analysis.Pass, operand ast.Expr) (string, bool) {
+	src := analysisutil.NodeString(pass.Fset, operand)
+	contextual := pass.TypesInfo.Types[operand]
+	if contextual.Type == nil {
+		return "", false
+	}
+
+	switch ast.Unparen(operand).(type) {
+	case *ast.BinaryExpr, *ast.UnaryExpr:
+		// A non-constant shift can also inherit its type from the enclosing comparison.
+	default:
+		_, typeParam := types.Unalias(contextual.Type).(*types.TypeParam)
+		if contextual.Value == nil && !typeParam {
+			return src, true
+		}
+	}
+
+	// Recheck without the comparison's context, which may have changed the operand's type.
+	standalone := types.Info{Types: make(map[ast.Expr]types.TypeAndValue)}
+	err := types.CheckExpr(pass.Fset, pass.Pkg, operand.Pos(), operand, &standalone)
+	target := types.Default(contextual.Type)
+	needsDefault := !types.Identical(contextual.Type, target)
+	sameType := err == nil && types.Identical(types.Default(standalone.TypeOf(operand)), target)
+	if sameType && (contextual.Value == nil || !needsDefault) {
+		return src, true
+	}
+
+	typeName := types.TypeString(target, func(pkg *types.Package) string {
+		return comparesImportQualifier(pass, operand.Pos(), pkg)
+	})
+	conversion := typeName + "(" + src + ")"
+	converted, err := types.Eval(pass.Fset, pass.Pkg, operand.Pos(), conversion)
+	if err != nil || !types.Identical(converted.Type, target) {
+		return "", false
+	}
+	if needsDefault && contextual.Value != nil &&
+		(converted.Value == nil || constant.Compare(contextual.Value, token.NEQ, converted.Value)) {
+		return "", false
+	}
+	if sameType {
+		return src, true
+	}
+	return conversion, true
+}
+
+func comparesImportQualifier(pass *analysis.Pass, pos token.Pos, pkg *types.Package) string {
+	if pkg == pass.Pkg {
+		return ""
+	}
+	for _, file := range pass.Files {
+		if pos < file.Pos() || pos >= file.End() {
+			continue
+		}
+		for _, spec := range file.Imports {
+			pkgName := pass.TypesInfo.PkgNameOf(spec)
+			if pkgName != nil && pkgName.Imported() == pkg {
+				if pkgName.Name() == "." {
+					return ""
+				}
+				return pkgName.Name()
+			}
+		}
+		break
+	}
+	return pkg.Name()
 }
 
 var tokenToProposedFnInsteadOfTrue = map[token.Token]string{
@@ -130,4 +196,160 @@ var tokenToProposedFnInsteadOfFalse = map[token.Token]string{
 	token.GEQ: "Less",
 	token.LSS: "GreaterOrEqual",
 	token.LEQ: "Greater",
+}
+
+func (checker Compares) checkTimeCompares(pass *analysis.Pass, call *CallMeta) *analysis.Diagnostic {
+	switch fn := call.Fn.NameFTrimmed; fn {
+	default:
+		return nil
+
+	case "True", "False":
+		if len(call.Args) < 1 {
+			return nil
+		}
+		expr := call.Args[0]
+
+		var (
+			proposed string
+			a, b     ast.Expr
+			ok       bool
+		)
+
+		if a, b, ok = isTimeMethodCall(pass, expr, "After"); ok { //nolint:nestif // Cannot be simplified.
+			if fn == "True" {
+				proposed = "Greater"
+			} else {
+				proposed = "LessOrEqual"
+			}
+		} else if a, b, ok = isTimeMethodCall(pass, expr, "Before"); ok {
+			if fn == "True" {
+				proposed = "Less"
+			} else {
+				proposed = "GreaterOrEqual"
+			}
+		}
+
+		if proposed != "" {
+			return newUseFunctionDiagnostic(checker.Name(), call, proposed, analysis.TextEdit{
+				Pos:     expr.Pos(),
+				End:     expr.End(),
+				NewText: formatAsCallArgs(pass, a, b),
+			})
+		}
+
+	case "Equal", "EqualValues", "Exactly", "NotEqual", "NotEqualValues",
+		"Greater", "GreaterOrEqual", "Less", "LessOrEqual":
+	}
+
+	if len(call.Args) < 2 {
+		return nil
+	}
+
+	var lhs, rhs int
+	var cmpArg1, cmpArg2 ast.Expr
+
+	// `t1.Compare(t2), 0`
+	if a, b, ok := isTimeMethodCall(pass, call.Args[0], "Compare"); ok {
+		n, ok := isIntBasicLit(call.Args[1])
+		if !ok {
+			return nil
+		}
+		lhs = timeCompareFn
+		rhs = n
+		cmpArg1, cmpArg2 = a, b
+	}
+
+	// `0, t1.Compare(t2)`
+	if a, b, ok := isTimeMethodCall(pass, call.Args[1], "Compare"); ok {
+		n, ok := isIntBasicLit(call.Args[0])
+		if !ok {
+			return nil
+		}
+		rhs = timeCompareFn
+		lhs = n
+		cmpArg1, cmpArg2 = a, b
+	}
+
+	proposed, ok := timeCompareTransformations[timeAssert{call.Fn.NameFTrimmed, lhs, rhs}]
+	if !ok {
+		return nil
+	}
+
+	var msg string
+	if strings.Contains(proposed.argsFmt, ".Equal(") {
+		msg = fmt.Sprintf("use %s.Equal", analysisutil.NodeString(pass.Fset, cmpArg1))
+	} else {
+		f := proposed.fn
+		if call.Fn.IsFmt {
+			f += "f"
+		}
+		msg = fmt.Sprintf("use %s.%s", call.SelectorXStr, f)
+	}
+
+	argsReplacement := analysis.TextEdit{
+		Pos: call.Args[0].Pos(),
+		End: call.Args[1].End(),
+		NewText: fmt.Appendf(nil, proposed.argsFmt,
+			analysisutil.NodeString(pass.Fset, cmpArg1),
+			analysisutil.NodeString(pass.Fset, cmpArg2)),
+	}
+	return newDiagnostic(checker.Name(), call, msg,
+		newSuggestedFuncReplacement(call, proposed.fn, argsReplacement))
+}
+
+type timeAssert struct {
+	fn       string
+	lhs, rhs int
+}
+
+type timeAssertProposed struct {
+	fn      string
+	argsFmt string
+}
+
+const (
+	timeCompareFn = 42 // Alias for (time.Time).Compare.
+)
+
+var timeCompareTransformations = map[timeAssert]timeAssertProposed{
+	{"Equal", 0, timeCompareFn}:          {"WithinDuration", "%[1]s, %[0]s, 0)"},
+	{"EqualValues", 0, timeCompareFn}:    {"WithinDuration", "%[1]s, %[0]s, 0)"},
+	{"Exactly", 0, timeCompareFn}:        {"WithinDuration", "%[1]s, %[0]s, 0)"},
+	{"NotEqual", 0, timeCompareFn}:       {"False", "%s.Equal(%s)"},
+	{"NotEqualValues", 0, timeCompareFn}: {"False", "%s.Equal(%s)"},
+
+	{"Greater", timeCompareFn, 0}:        {"Greater", "%s, %s"},
+	{"Less", 0, timeCompareFn}:           {"Greater", "%s, %s"},
+	{"GreaterOrEqual", timeCompareFn, 0}: {"GreaterOrEqual", "%s, %s"},
+	{"LessOrEqual", 0, timeCompareFn}:    {"GreaterOrEqual", "%s, %s"},
+	{"Less", timeCompareFn, 0}:           {"Less", "%s, %s"},
+	{"Greater", 0, timeCompareFn}:        {"Less", "%s, %s"},
+	{"LessOrEqual", timeCompareFn, 0}:    {"LessOrEqual", "%s, %s"},
+	{"GreaterOrEqual", 0, timeCompareFn}: {"LessOrEqual", "%s, %s"},
+
+	{"Equal", timeCompareFn, 1}:     {"Greater", "%s, %s"},
+	{"Equal", 1, timeCompareFn}:     {"Greater", "%s, %s"},
+	{"NotEqual", timeCompareFn, -1}: {"GreaterOrEqual", "%s, %s"},
+	{"NotEqual", -1, timeCompareFn}: {"GreaterOrEqual", "%s, %s"},
+	{"Equal", timeCompareFn, -1}:    {"Less", "%s, %s"},
+	{"Equal", -1, timeCompareFn}:    {"Less", "%s, %s"},
+	{"NotEqual", timeCompareFn, 1}:  {"LessOrEqual", "%s, %s"},
+	{"NotEqual", 1, timeCompareFn}:  {"LessOrEqual", "%s, %s"},
+}
+
+func isTimeMethodCall(pass *analysis.Pass, e ast.Expr, method string) (a ast.Expr, b ast.Expr, ok bool) {
+	ce, ok := e.(*ast.CallExpr)
+	if !ok {
+		return nil, nil, false
+	}
+
+	se, ok := ce.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return nil, nil, false
+	}
+
+	if isTimeInstance(pass, se.X) && se.Sel.Name == method && len(ce.Args) == 1 {
+		return se.X, ce.Args[0], true
+	}
+	return nil, nil, false
 }

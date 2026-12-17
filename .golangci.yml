@@ -40,18 +40,22 @@ linters:
     - gocheckcompilerdirectives
     - gochecknoinits
     - gocritic
+    - godoclint
     - godot
     - godox
+    - gomodguard_v2
     - goprintffuncname
     - gosec
     - govet
     - importas
     - ineffassign
     - intrange
+    - iotamixing
     - lll
     - makezero
     - mirror
     - misspell
+    - modernize
     - nakedret
     - nestif
     - nilerr
@@ -99,6 +103,9 @@ linters:
       - source: ' // want '
         linters: [ "lll" ]
 
+      - source: '{Fn:'
+        linters: [ "lll" ]
+
     paths:
       - internal/checkers/printf # A patched fork of go vet's printf.
 
@@ -111,9 +118,6 @@ linters:
           deny:
             - pkg: golang.org/x/tools/go/analysis
               desc: Please, implement helpers without usage of x/tools
-    
-    exhaustive:
-      default-signifies-exhaustive: true      
 
     forbidigo:
       forbid:
