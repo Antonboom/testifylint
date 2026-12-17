@@ -36,10 +36,12 @@ import (
 //	assert.Implements(t, (*any)(nil), new(Conn))
 //	assert.Negative(t, 42) // Any int literal.
 //	assert.Nil(t, nil)
+//	assert.Nil(t, false) // Any non-nillable type.
 //	assert.NoError(t, nil)
 //	assert.NotEmpty(t, "value") // Any string literal.
 //	assert.NotImplements(t, (*any)(nil), new(Conn))
 //	assert.NotNil(t, nil)
+//	assert.NotNil(t, "value") // Any non-nillable type.
 //	assert.NotZero(t, 42)      // Any int literal.
 //	assert.NotZero(t, "value") // Any string literal.
 //	assert.NotZero(t, nil)
@@ -109,8 +111,15 @@ func (checker UselessAssert) Check(pass *analysis.Pass, call *CallMeta) *analysi
 		_, isInt := isIntBasicLit(call.Args[0])
 		isMeaningless = isInt || canNotBeNegative(pass, call.Args[0])
 
-	case "Error", "Nil", "NoError", "NotNil":
+	case "Error", "NoError":
 		isMeaningless = (len(call.Args) >= 1) && isNil(call.Args[0])
+
+	case "Nil", "NotNil":
+		if len(call.Args) < 1 {
+			return nil
+		}
+		arg := call.Args[0]
+		isMeaningless = isNil(arg) || isNonNillableType(pass.TypesInfo.TypeOf(arg))
 
 	case "Empty", "NotEmpty":
 		isMeaningless = (len(call.Args) >= 1) && isStringLit(call.Args[0])

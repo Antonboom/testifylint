@@ -202,6 +202,10 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 				"suite-extra-assert-call.mode": "require",
 			},
 		},
+		{
+			dir:   "useless-assert-issue326",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewUselessAssert().Name()},
+		},
 	}
 
 	for _, tt := range cases {
