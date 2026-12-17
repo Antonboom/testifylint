@@ -2,7 +2,6 @@ package checkers
 
 import (
 	"go/ast"
-	"go/types"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -120,10 +119,7 @@ func (checker UselessAssert) Check(pass *analysis.Pass, call *CallMeta) *analysi
 			return nil
 		}
 		arg := call.Args[0]
-		argType := pass.TypesInfo.TypeOf(arg)
-		_, tuple := argType.(*types.Tuple)
-		isMeaningless = isNil(arg) ||
-			(nil != argType && !tuple && argType.Underlying() != types.Typ[types.Invalid] && !isNillableType(argType))
+		isMeaningless = isNil(arg) || !isNillableType(pass.TypesInfo.TypeOf(arg))
 
 	case "Empty", "NotEmpty":
 		isMeaningless = (len(call.Args) >= 1) && isStringLit(call.Args[0])
