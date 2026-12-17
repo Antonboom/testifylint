@@ -69,13 +69,13 @@ func isRegexpPatternType(t types.Type, assertionPkg *types.Package) bool {
 func hasOnlyRegexpPatternTypes(param *types.TypeParam, assertionPkg *types.Package) bool {
 	// assert imports regexp directly. require reaches it through assert.
 	rx := analysisutil.ObjectOf(assertionPkg, "regexp", "Regexp")
-	if rx == nil {
+	if nil == rx {
 		if assertRegexp := analysisutil.ObjectOf(assertionPkg, testify.AssertPkgPath, "Regexp"); assertRegexp != nil {
 			rx = analysisutil.ObjectOf(assertRegexp.Pkg(), "regexp", "Regexp")
 		}
 	}
-	if rx == nil {
-		return true
+	if nil == rx {
+		return false
 	}
 
 	allowed := types.NewUnion([]*types.Term{
