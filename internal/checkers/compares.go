@@ -117,22 +117,23 @@ func (checker Compares) checkBinaryExpr(pass *analysis.Pass, call *CallMeta) *an
 
 func formatComparesOperand(pass *analysis.Pass, operand ast.Expr) (string, bool) {
 	src := analysisutil.NodeString(pass.Fset, operand)
-	contextual := pass.TypesInfo.TypeOf(operand)
-	if nil == contextual {
+	operandType := pass.TypesInfo.TypeOf(operand)
+	if nil == operandType {
 		return "", false
 	}
 
 	// Recheck without the comparison's context, which may have changed the operand's type.
-	standalone := types.Info{Types: make(map[ast.Expr]types.TypeAndValue)}
-	if err := types.CheckExpr(pass.Fset, pass.Pkg, operand.Pos(), operand, &standalone); err != nil {
+	argumentInfo := types.Info{Types: make(map[ast.Expr]types.TypeAndValue)}
+	if err := types.CheckExpr(pass.Fset, pass.Pkg, operand.Pos(), operand, &argumentInfo); err != nil {
 		return "", false
 	}
 
-	if types.Identical(types.Default(standalone.TypeOf(operand)), contextual) {
+	argumentType := types.Default(argumentInfo.TypeOf(operand))
+	if types.Identical(argumentType, operandType) {
 		return src, true
 	}
 
-	typeName := types.TypeString(contextual, func(pkg *types.Package) string {
+	typeName := types.TypeString(operandType, func(pkg *types.Package) string {
 		if pkg == pass.Pkg {
 			return ""
 		}
