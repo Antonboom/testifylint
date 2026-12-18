@@ -3,7 +3,6 @@ package checkers
 import (
 	"fmt"
 	"go/ast"
-	"go/constant"
 	"go/token"
 	"go/types"
 	"strings"
@@ -84,6 +83,9 @@ func (checker Compares) checkBinaryExpr(pass *analysis.Pass, call *CallMeta) *an
 	}
 
 	a, b := be.X, be.Y
+	if isUntypedConst(pass, a) && isUntypedConst(pass, b) {
+		return nil
+	}
 
 	_, xp := isPointer(pass, a)
 	_, yp := isPointer(pass, b)
@@ -115,28 +117,19 @@ func (checker Compares) checkBinaryExpr(pass *analysis.Pass, call *CallMeta) *an
 
 func formatComparesOperand(pass *analysis.Pass, operand ast.Expr) (string, bool) {
 	src := analysisutil.NodeString(pass.Fset, operand)
-	contextual := pass.TypesInfo.Types[operand]
-	if contextual.Type == nil {
+	contextual := pass.TypesInfo.TypeOf(operand)
+	if nil == contextual {
 		return "", false
-	}
-
-	switch ast.Unparen(operand).(type) {
-	case *ast.BinaryExpr, *ast.UnaryExpr:
-		// A non-constant shift can also inherit its type from the enclosing comparison.
-	default:
-		_, typeParam := types.Unalias(contextual.Type).(*types.TypeParam)
-		if contextual.Value == nil && !typeParam {
-			return src, true
-		}
 	}
 
 	// Recheck without the comparison's context, which may have changed the operand's type.
 	standalone := types.Info{Types: make(map[ast.Expr]types.TypeAndValue)}
-	err := types.CheckExpr(pass.Fset, pass.Pkg, operand.Pos(), operand, &standalone)
-	target := types.Default(contextual.Type)
-	needsDefault := !types.Identical(contextual.Type, target)
-	sameType := err == nil && types.Identical(types.Default(standalone.TypeOf(operand)), target)
-	if sameType && (contextual.Value == nil || !needsDefault) {
+	if err := types.CheckExpr(pass.Fset, pass.Pkg, operand.Pos(), operand, &standalone); err != nil {
+		return "", false
+	}
+
+	target := types.Default(contextual)
+	if types.Identical(types.Default(standalone.TypeOf(operand)), target) {
 		return src, true
 	}
 
@@ -145,17 +138,7 @@ func formatComparesOperand(pass *analysis.Pass, operand ast.Expr) (string, bool)
 	})
 	conversion := typeName + "(" + src + ")"
 	converted, err := types.Eval(pass.Fset, pass.Pkg, operand.Pos(), conversion)
-	if err != nil || !types.Identical(converted.Type, target) {
-		return "", false
-	}
-	if needsDefault && contextual.Value != nil &&
-		(converted.Value == nil || constant.Compare(contextual.Value, token.NEQ, converted.Value)) {
-		return "", false
-	}
-	if sameType {
-		return src, true
-	}
-	return conversion, true
+	return conversion, err == nil && types.Identical(converted.Type, target)
 }
 
 func comparesImportQualifier(pass *analysis.Pass, pos token.Pos, pkg *types.Package) string {

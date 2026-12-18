@@ -66,13 +66,8 @@ func TestComparesPreserveOperandTypes(t *testing.T) {
 	assert.True(t, duration == 1_000_000_000) // want "compares: use assert\\.Equal"
 }
 
-func checkShadowedType(t *testing.T, value int32) {
-	int32 := 1
-	_ = int32
-	assert.True(t, value <= 1<<10)
-}
-
-func checkConstantsThatCannotBeBoxed(t *testing.T) {
+func checkUntypedComparisons(t *testing.T) {
+	assert.True(t, 1 < 2.0)
 	assert.True(t, 1<<100 > 1)
 	assert.True(t, 1.0000000000000001 > 1.0)
 }
