@@ -128,39 +128,17 @@ func formatComparesOperand(pass *analysis.Pass, operand ast.Expr) (string, bool)
 		return "", false
 	}
 
-	target := types.Default(contextual)
-	if types.Identical(types.Default(standalone.TypeOf(operand)), target) {
+	if types.Identical(types.Default(standalone.TypeOf(operand)), contextual) {
 		return src, true
 	}
 
-	typeName := types.TypeString(target, func(pkg *types.Package) string {
-		return comparesImportQualifier(pass, operand.Pos(), pkg)
+	typeName := types.TypeString(contextual, func(pkg *types.Package) string {
+		if pkg == pass.Pkg {
+			return ""
+		}
+		return pkg.Name()
 	})
-	conversion := typeName + "(" + src + ")"
-	converted, err := types.Eval(pass.Fset, pass.Pkg, operand.Pos(), conversion)
-	return conversion, err == nil && types.Identical(converted.Type, target)
-}
-
-func comparesImportQualifier(pass *analysis.Pass, pos token.Pos, pkg *types.Package) string {
-	if pkg == pass.Pkg {
-		return ""
-	}
-	for _, file := range pass.Files {
-		if pos < file.Pos() || pos >= file.End() {
-			continue
-		}
-		for _, spec := range file.Imports {
-			pkgName := pass.TypesInfo.PkgNameOf(spec)
-			if pkgName != nil && pkgName.Imported() == pkg {
-				if pkgName.Name() == "." {
-					return ""
-				}
-				return pkgName.Name()
-			}
-		}
-		break
-	}
-	return pkg.Name()
+	return typeName + "(" + src + ")", true
 }
 
 var tokenToProposedFnInsteadOfTrue = map[token.Token]string{

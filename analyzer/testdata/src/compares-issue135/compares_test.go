@@ -2,8 +2,9 @@ package comparesissue135
 
 import (
 	"math"
+	"net/http"
 	"testing"
-	tm "time"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,19 +52,27 @@ func TestComparesIssue135(t *testing.T) {
 }
 
 func TestComparesIssue272(t *testing.T) {
-	elapsed := tm.Minute
+	elapsed := time.Minute
 	assert.True(t, elapsed.Seconds() >= 1) // want "compares: use assert\\.GreaterOrEqual"
 }
 
 func TestComparesPreserveOperandTypes(t *testing.T) {
 	value := int32(42)
-	duration := tm.Second
+	duration := time.Second
 	shift := uint(2)
 	require.True(t, value <= math.MaxInt16)   // want "compares: use require\\.LessOrEqual"
 	require.True(t, value <= (1<<10))         // want "compares: use require\\.LessOrEqual"
 	assert.False(t, 3*7 > value)              // want "compares: use assert\\.LessOrEqual"
 	assert.True(t, value >= 1<<shift)         // want "compares: use assert\\.GreaterOrEqual"
 	assert.True(t, duration == 1_000_000_000) // want "compares: use assert\\.Equal"
+}
+
+func TestComparesNamedTypes(t *testing.T) {
+	type modeAlias = http.SameSite
+	mode := http.SameSiteDefaultMode
+	aliased := modeAlias(mode)
+	assert.True(t, mode == 1)    // want "compares: use assert\\.Equal"
+	assert.True(t, aliased == 1) // want "compares: use assert\\.Equal"
 }
 
 func checkUntypedComparisons(t *testing.T) {

@@ -6,8 +6,9 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func checkDurationWithoutImport(t *testing.T) {
+func TestDurationWithoutImport(t *testing.T) {
 	deadline, _ := t.Deadline()
-	elapsed := deadline.Sub(deadline)
-	assert.True(t, elapsed >= 1)
+	elapsed := deadline.Sub(deadline.Add(-1))
+	assert.True(t, elapsed >= 1) // want "compares: use assert\\.GreaterOrEqual"
+	assert.True(t, elapsed == 1) // want "compares: use assert\\.Equal"
 }
