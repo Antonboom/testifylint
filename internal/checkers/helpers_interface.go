@@ -49,3 +49,21 @@ func implements(pass *analysis.Pass, e ast.Expr, ifaceObj types.Object) bool {
 	}
 	return types.Implements(t, ifaceObj.Type().Underlying().(*types.Interface))
 }
+
+func hasTestifyTestingTFirstParam(sig *types.Signature) bool {
+	return sig.Params().Len() != 0 && isTestifyTestingTType(sig.Params().At(0).Type())
+}
+
+func isTestifyTestingTType(t types.Type) bool {
+	return isTestifyNamedType(t, "TestingT")
+}
+
+func isTestifyNamedType(typ types.Type, name string) bool {
+	named, ok := types.Unalias(typ).(*types.Named)
+	return ok && named.Obj().Name() == name && isAssertOrRequirePkg(named.Obj().Pkg())
+}
+
+func isAssertOrRequirePkg(pkg *types.Package) bool {
+	return pkg != nil && (analysisutil.IsPkg(pkg, testify.AssertPkgName, testify.AssertPkgPath) ||
+		analysisutil.IsPkg(pkg, testify.RequirePkgName, testify.RequirePkgPath))
+}

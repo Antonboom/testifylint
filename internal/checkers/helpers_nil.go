@@ -1,6 +1,9 @@
 package checkers
 
-import "go/ast"
+import (
+	"go/ast"
+	"go/types"
+)
 
 func xorNil(first, second ast.Expr) (ast.Expr, bool) {
 	a, b := isNil(first), isNil(second)
@@ -15,4 +18,8 @@ func xorNil(first, second ast.Expr) (ast.Expr, bool) {
 
 func isNil(expr ast.Expr) bool {
 	return isIdentWithName("nil", expr)
+}
+
+func isNillableType(t types.Type) bool {
+	return t != nil && types.AssignableTo(types.Typ[types.UntypedNil], t.Underlying())
 }

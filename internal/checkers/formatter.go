@@ -164,7 +164,7 @@ func (checker Formatter) checkFmtAssertion(pass *analysis.Pass, call *CallMeta) 
 		var fixes []analysis.SuggestedFix
 		if noFormatArgs {
 			fixes = append(fixes, analysis.SuggestedFix{
-				Message: fmt.Sprintf("Remove empty message and use `%s`", call.Fn.NameFTrimmed),
+				Message: fmt.Sprintf("Remove empty message and use %#q", call.Fn.NameFTrimmed),
 				TextEdits: []analysis.TextEdit{
 					newReplaceFnTextEdit(call.Fn, call.Fn.NameFTrimmed),
 					newRemoveLastArgTextEdit(pass, call.Args),
@@ -230,8 +230,8 @@ func assertHasFormattedAnalogue(pass *analysis.Pass, call *CallMeta) bool {
 	if !ok {
 		return false
 	}
-	for i := range suite.NumMethods() {
-		if suite.Method(i).Name() == call.Fn.Name+"f" {
+	for method := range suite.Methods() {
+		if method.Name() == call.Fn.Name+"f" {
 			return true
 		}
 	}

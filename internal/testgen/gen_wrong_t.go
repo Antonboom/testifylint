@@ -61,8 +61,19 @@ func {{ .CheckerName.AsTestName }}_NilT(t *testing.T) {
 
 	assert.Equal(nil, 0, result)         // want {{ $.NilReport }}
 	assert.NoError(nil, err)             // want {{ $.NilReport }}
+	assert.New(nil)                      // want {{ $.NilReport }}
+	var typedNil *testing.T
+	require.NoError(typedNil, err)       // want {{ $.NilReport }}
+	assert.Equal((*testing.T)(nil), 0, result) // want {{ $.NilReport }}
+	assert.Equal(assert.TestingT(nil), 0, result) // want {{ $.NilReport }}
 	require.Equal(nil, 0, result)        // want {{ $.NilReport }}
 	require.NoError(nil, err)            // want {{ $.NilReport }}
+
+	// Valid: nil can be shadowed by a real T.
+	{
+		nil := t
+		assert.Equal(nil, 0, result)
+	}
 
 	// Valid – using the test's t.
 	assert.Equal(t, 0, result)
@@ -90,6 +101,13 @@ func {{ .CheckerName.AsTestName }}_FreshT(t *testing.T) {
 	assert.Equal(u, 0, result) // want {{ $.FreshReport }}
 	require.Equal(u, 0, result) // want {{ $.FreshReport }}
 
+	var aliasT = &testing.T{}
+	alias := aliasT
+	assert.Equal(alias, 0, result) // want {{ $.FreshReport }}
+	type T = testing.T
+	assert.Equal(&T{}, 0, result) // want {{ $.FreshReport }}
+	require.NoError(new(T), err) // want {{ $.FreshReport }}
+
 	v := new(testing.T)
 	assert.NoError(v, err) // want {{ $.FreshReport }}
 	require.NoError(v, err) // want {{ $.FreshReport }}
@@ -99,7 +117,22 @@ func {{ .CheckerName.AsTestName }}_FreshT(t *testing.T) {
 	w = t
 	assert.Equal(w, 0, result)
 	require.NoError(w, err)
+
+	// The variable might hold a real T after a conditional assignment.
+	x := new(testing.T)
+	if result > 0 { x = t }
+	assert.Equal(x, 0, result)
+
+	y := &testing.T{}
+	y, another := t, result
+	assert.Equal(y, 0, another)
+
+	z := new(testing.T)
+	setT(&z, t)
+	assert.Equal(z, 0, result)
 }
+
+func setT(dst **testing.T, src *testing.T) { *dst = src }
 
 // Case 3: assertion object created with outer t used inside t.Run subtest.
 func {{ .CheckerName.AsTestName }}_Scope(t *testing.T) {
@@ -166,6 +199,13 @@ func {{ .CheckerName.AsTestName }}_Valid(t *testing.T) {
 		inner.Equal(0, result)
 	})
 
+	// Valid: a custom TestingT or a fake Run method does not establish a subtest binding.
+	fake := &fakeTestingT{}
+	custom := assert.New(fake)
+	t.Run("custom", func(child *testing.T) { custom.Equal(0, result) })
+	parent := assert.New(t)
+	fake.Run("not-a-subtest", func(child *testing.T) { parent.Equal(0, result) })
+
 	// Valid – outer-scope assertion object rebound to subtest's t before use.
 	t.Run("rebound", func(t *testing.T) {
 		a = assert.New(t)
@@ -174,4 +214,42 @@ func {{ .CheckerName.AsTestName }}_Valid(t *testing.T) {
 		r.NoError(err)
 	})
 }
+
+func {{ .CheckerName.AsTestName }}_AliasesAndBindings(t *testing.T) {
+	var result int
+	a := assert.New(t)
+	var alias = a
+	parent := t
+	t.Run("child", func(child *testing.T) {
+		alias.Equal(0, result) // want {{ QuoteReport (printf "%s: assertion object alias was created with outer scope's testing.T" $.Checker) }}
+		bad := assert.New(parent)
+		bad.Equal(0, result) // want {{ QuoteReport (printf "%s: assertion object bad was created with outer scope's testing.T" $.Checker) }}
+		good := assert.New(child)
+		good.Equal(0, result)
+		child.Run("nested", func(grandchild *testing.T) {
+			good.Equal(0, result) // want {{ QuoteReport (printf "%s: assertion object good was created with outer scope's testing.T" $.Checker) }}
+		})
+	})
+}
+
+func {{ .CheckerName.AsTestName }}_UnknownRebinding(t *testing.T) {
+	var result int
+	a := assert.New(t)
+	t.Run("conditional", func(child *testing.T) {
+		if result == 0 { a = assert.New(child) }
+		a.Equal(0, result)
+	})
+
+	b := assert.New(t)
+	t.Run("escape", func(child *testing.T) {
+		setAssertion(&b, child)
+		b.Equal(0, result)
+	})
+}
+
+func setAssertion(dst **assert.Assertions, t *testing.T) { *dst = assert.New(t) }
+
+type fakeTestingT struct { testing.TB }
+
+func (*fakeTestingT) Run(string, func(*testing.T)) {}
 `
