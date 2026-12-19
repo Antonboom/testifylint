@@ -2,9 +2,22 @@ package checkers
 
 import (
 	"go/ast"
+	"go/types"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/types/typeutil"
 )
+
+func isInlineTestCleanupCall(pass *analysis.Pass, ce *ast.CallExpr) bool {
+	if len(ce.Args) != 1 {
+		return false
+	}
+	if _, ok := ce.Args[0].(*ast.FuncLit); !ok {
+		return false
+	}
+	fn, ok := typeutil.Callee(pass.TypesInfo, ce).(*types.Func)
+	return ok && fn.Name() == "Cleanup" && fn.Pkg() != nil && fn.Pkg().Path() == "testing"
+}
 
 func isSubTestRun(pass *analysis.Pass, ce *ast.CallExpr) bool {
 	se, ok := ce.Fun.(*ast.SelectorExpr)

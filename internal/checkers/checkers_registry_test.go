@@ -57,13 +57,13 @@ func TestAll(t *testing.T) {
 		"formatter",
 		"blank-import",
 		"go-require",
+		"graceful-teardown",
 		"mock-expect",
 		"require-error",
 		"suite-broken-parallel",
 		"suite-method-signature",
 		"suite-subtest-run",
 		"suite-thelper",
-		"graceful-teardown",
 	}
 	if !slices.Equal(expected, checkerList) {
 		t.Fatalf("unexpected list: %#v", checkerList)

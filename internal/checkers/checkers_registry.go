@@ -30,13 +30,13 @@ var registry = checkersRegistry{
 	// Advanced checkers.
 	{factory: asCheckerFactory(NewBlankImport), enabledByDefault: true},
 	{factory: asCheckerFactory(NewGoRequire), enabledByDefault: true},
+	{factory: asCheckerFactory(NewGracefulTeardown), enabledByDefault: false},
 	{factory: asCheckerFactory(NewMockExpect), enabledByDefault: true},
 	{factory: asCheckerFactory(NewRequireError), enabledByDefault: true},
 	{factory: asCheckerFactory(NewSuiteBrokenParallel), enabledByDefault: true},
 	{factory: asCheckerFactory(NewSuiteMethodSignature), enabledByDefault: true},
 	{factory: asCheckerFactory(NewSuiteSubtestRun), enabledByDefault: true},
 	{factory: asCheckerFactory(NewSuiteTHelper), enabledByDefault: false},
-	{factory: asCheckerFactory(NewGracefulTeardown), enabledByDefault: false},
 }
 
 type checkersRegistry []checkerMeta

@@ -169,6 +169,14 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewGoRequire().Name()},
 		},
 		{
+			dir: "graceful-teardown-issue142",
+			flags: map[string]string{
+				"disable-all": "true",
+				"enable": checkers.NewGracefulTeardown().Name() + "," +
+					checkers.NewGoRequire().Name() + "," + checkers.NewRequireError().Name(),
+			},
+		},
+		{
 			dir:   "not-std-funcs",
 			flags: map[string]string{"enable-all": "true"},
 		},
@@ -205,10 +213,6 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 				"enable":                       checkers.NewSuiteExtraAssertCall().Name(),
 				"suite-extra-assert-call.mode": "require",
 			},
-		},
-		{
-			dir:   "graceful-teardown-no-import",
-			flags: map[string]string{"disable-all": "true", "enable": checkers.NewGracefulTeardown().Name()},
 		},
 		{
 			dir:   "useless-assert-issue326",

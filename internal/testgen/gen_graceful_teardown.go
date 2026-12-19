@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"text/template"
 
 	"github.com/Antonboom/testifylint/internal/checkers"
@@ -14,17 +13,13 @@ func (GracefulTeardownTestsGenerator) Checker() checkers.Checker {
 }
 
 func (g GracefulTeardownTestsGenerator) TemplateData() any {
-	var (
-		name   = g.Checker().Name()
-		report = QuoteReport(name + ": do not use require in cleanup code")
-	)
-
+	name := g.Checker().Name()
 	return struct {
 		CheckerName CheckerName
 		Report      string
 	}{
 		CheckerName: CheckerName(name),
-		Report:      report,
+		Report:      QuoteReport(name + ": do not use fatal assertions in cleanup code"),
 	}
 }
 
@@ -34,16 +29,7 @@ func (GracefulTeardownTestsGenerator) ErroredTemplate() Executor {
 }
 
 func (GracefulTeardownTestsGenerator) GoldenTemplate() Executor {
-	golden := strings.ReplaceAll(gracefulTeardownTestTmpl,
-		"\t\trequire.NoError(t, err) // want {{ $.Report }}",
-		"\t\tassert.NoError(t, err) // want {{ $.Report }}")
-	golden = strings.ReplaceAll(golden,
-		"\t\trequire.Nil(t, err)     // want {{ $.Report }}",
-		"\t\tassert.Nil(t, err)     // want {{ $.Report }}")
-	golden = strings.ReplaceAll(golden,
-		"\ts.Require().NoError(nil) // want {{ $.Report }}",
-		"\ts.Assert().NoError(nil) // want {{ $.Report }}")
-	return template.Must(template.New("GracefulTeardownTestsGenerator.GoldenTemplate").Parse(golden))
+	return nil
 }
 
 const gracefulTeardownTestTmpl = header + `
@@ -54,30 +40,59 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	req "github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+)
+
+type (
+	testingTAlias = testing.T
+	requireAssertionsAlias = req.Assertions
 )
 
 func {{ .CheckerName.AsTestName }}(t *testing.T) {
 	var err error
 
-	// OK: require in test body.
-	require.NoError(t, err)
-
-	// OK: assert in cleanup.
+	req.NoError(t, err)
 	t.Cleanup(func() {
 		assert.NoError(t, err)
+		assert.NoErrorf(t, err, "unexpected error")
+		if err != nil {
+			assert.Fail(t, "unexpected error")
+			assert.FailNow(t, "unexpected error") // want {{ $.Report }}
+			assert.FailNowf(t, "unexpected error", "error: %v", err) // want {{ $.Report }}
+		}
 	})
 
-	// Bad: require in cleanup.
 	t.Cleanup(func() {
-		require.NoError(t, err) // want {{ $.Report }}
+		req.NoError(t, err) // want {{ $.Report }}
+		req.NoErrorf(t, err, "unexpected error") // want {{ $.Report }}
+		var r *requireAssertionsAlias = req.New(t)
+		r.Nil(err) // want {{ $.Report }}
 	})
+}
 
-	// Bad: multiple requires in cleanup.
+func checkAliasCleanup(t *testingTAlias) {
+	var err error
 	t.Cleanup(func() {
-		require.NoError(t, err) // want {{ $.Report }}
-		require.Nil(t, err)     // want {{ $.Report }}
+		req.NoError(t, err) // want {{ $.Report }}
+	})
+}
+
+func checkGenericCleanup[T testing.TB](t T) {
+	var err error
+	t.Cleanup(func() {
+		req.NoError(t, err) // want {{ $.Report }}
+	})
+}
+
+type immediateCleanup struct { *testing.T }
+
+func (t immediateCleanup) Cleanup(f func()) { f() }
+
+func checkCustomCleanup(t *testing.T) {
+	custom := immediateCleanup{t}
+	custom.Cleanup(func() {
+		req.NoError(t, nil)
 	})
 }
 
@@ -91,32 +106,58 @@ func Test{{ $suiteName }}(t *testing.T) {
 	suite.Run(t, new({{ $suiteName }}))
 }
 
+func (s *{{ $suiteName }}) SetupSuite() {
+	s.Require().NoError(nil)
+}
+
 func (s *{{ $suiteName }}) SetupTest() {
-	// OK: require in setup.
 	s.Require().NoError(nil)
 }
 
 func (s *{{ $suiteName }}) TestSomething() {
-	// OK: require in test method.
+	s.Require().NoError(nil)
+}
+
+func (s *{{ $suiteName }}) BeforeTest(_, _ string) {
+	s.Require().NoError(nil)
+}
+
+func (s *{{ $suiteName }}) SetupSubTest() {
 	s.Require().NoError(nil)
 }
 
 func (s *{{ $suiteName }}) TearDownTest() {
-	// OK: assert in teardown.
 	s.Assert().NoError(nil)
 	s.NoError(nil)
-
-	// Bad: require in teardown.
 	s.Require().NoError(nil) // want {{ $.Report }}
+	s.Require().NoErrorf(nil, "unexpected error") // want {{ $.Report }}
 }
 
 func (s *{{ $suiteName }}) TearDownSuite() {
-	// Bad: require in teardown suite.
 	s.Require().NoError(nil) // want {{ $.Report }}
 }
 
 func (s *{{ $suiteName }}) AfterTest(_, _ string) {
-	// Bad: require in AfterTest.
 	s.Require().NoError(nil) // want {{ $.Report }}
+}
+
+func (s *{{ $suiteName }}) TearDownSubTest() {
+	s.Require().NoError(nil) // want {{ $.Report }}
+}
+
+func (s *{{ $suiteName }}) HandleStats(_ string, _ *suite.SuiteInformation) {
+	s.Require().NoError(nil) // want {{ $.Report }}
+}
+
+type ordinaryTester struct{}
+
+func (ordinaryTester) TearDownTest(t *testing.T) {
+	req.NoError(t, nil)
+}
+
+type wrongSignatureSuite struct { suite.Suite }
+
+func (s *wrongSignatureSuite) TearDownTest(err error) {
+	s.Require().NoError(err)
 }
 `

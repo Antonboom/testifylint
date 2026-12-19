@@ -133,10 +133,9 @@ func (checker GoRequire) Check(pass *analysis.Pass, insp *inspector.Inspector) (
 			return true
 		}
 
-		if isSubTestRun(pass, ce) {
+		if isSubTestRun(pass, ce) || isInlineTestCleanupCall(pass, ce) {
 			if push {
-				// t.Run spawns the new testing goroutine and declines
-				// possible warnings from previous "simple" goroutine.
+				// Subtest and cleanup callbacks run in a testing goroutine.
 				inGoroutineRunningTestFunc.Push(true)
 			} else {
 				inGoroutineRunningTestFunc.Pop()
@@ -254,7 +253,7 @@ func (checker GoRequire) checkFunc(
 			return true
 		}
 
-		if isWaitGroupGoCall(pass, ce) { // The similar to GoStmt.
+		if isWaitGroupGoCall(pass, ce) || isInlineTestCleanupCall(pass, ce) {
 			return false
 		}
 

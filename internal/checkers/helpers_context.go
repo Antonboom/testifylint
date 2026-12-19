@@ -37,11 +37,7 @@ func findSurroundingFunc(pass *analysis.Pass, stack []ast.Node) *funcID {
 		case *ast.FuncDecl:
 			fType, fName = fd.Type, fd.Name.Name
 
-			if isSuiteMethod(pass, fd) {
-				if ident := fd.Name; ident != nil && isSuiteAfterTestMethod(ident.Name) {
-					isTestCleanup = true
-				}
-			}
+			isTestCleanup = isSuiteAfterTestMethod(pass, fd)
 
 			if mimicHTTPHandler(pass, fd.Type) {
 				isHTTPHandler = true
@@ -54,11 +50,9 @@ func findSurroundingFunc(pass *analysis.Pass, stack []ast.Node) *funcID {
 				isHTTPHandler = true
 			}
 
-			if i >= 2 { //nolint:nestif // Already clear code.
+			if i >= 2 {
 				if ce, ok := stack[i-1].(*ast.CallExpr); ok {
-					if se, ok := ce.Fun.(*ast.SelectorExpr); ok {
-						isTestCleanup = implementsTestingT(pass, se.X) && se.Sel != nil && (se.Sel.Name == "Cleanup")
-					}
+					isTestCleanup = isInlineTestCleanupCall(pass, ce)
 
 					if _, ok := stack[i-2].(*ast.GoStmt); ok || isWaitGroupGoCall(pass, ce) {
 						isGoroutine = true

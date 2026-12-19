@@ -6,30 +6,59 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	req "github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+)
+
+type (
+	testingTAlias          = testing.T
+	requireAssertionsAlias = req.Assertions
 )
 
 func TestGracefulTeardownChecker(t *testing.T) {
 	var err error
 
-	// OK: require in test body.
-	require.NoError(t, err)
-
-	// OK: assert in cleanup.
+	req.NoError(t, err)
 	t.Cleanup(func() {
 		assert.NoError(t, err)
+		assert.NoErrorf(t, err, "unexpected error")
+		if err != nil {
+			assert.Fail(t, "unexpected error")
+			assert.FailNow(t, "unexpected error")                    // want "graceful-teardown: do not use fatal assertions in cleanup code"
+			assert.FailNowf(t, "unexpected error", "error: %v", err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+		}
 	})
 
-	// Bad: require in cleanup.
 	t.Cleanup(func() {
-		require.NoError(t, err) // want "graceful-teardown: do not use require in cleanup code"
+		req.NoError(t, err)                      // want "graceful-teardown: do not use fatal assertions in cleanup code"
+		req.NoErrorf(t, err, "unexpected error") // want "graceful-teardown: do not use fatal assertions in cleanup code"
+		var r *requireAssertionsAlias = req.New(t)
+		r.Nil(err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
 	})
+}
 
-	// Bad: multiple requires in cleanup.
+func checkAliasCleanup(t *testingTAlias) {
+	var err error
 	t.Cleanup(func() {
-		require.NoError(t, err) // want "graceful-teardown: do not use require in cleanup code"
-		require.Nil(t, err)     // want "graceful-teardown: do not use require in cleanup code"
+		req.NoError(t, err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+	})
+}
+
+func checkGenericCleanup[T testing.TB](t T) {
+	var err error
+	t.Cleanup(func() {
+		req.NoError(t, err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+	})
+}
+
+type immediateCleanup struct{ *testing.T }
+
+func (t immediateCleanup) Cleanup(f func()) { f() }
+
+func checkCustomCleanup(t *testing.T) {
+	custom := immediateCleanup{t}
+	custom.Cleanup(func() {
+		req.NoError(t, nil)
 	})
 }
 
@@ -41,31 +70,57 @@ func TestGracefulTeardownCheckerSuite(t *testing.T) {
 	suite.Run(t, new(GracefulTeardownCheckerSuite))
 }
 
+func (s *GracefulTeardownCheckerSuite) SetupSuite() {
+	s.Require().NoError(nil)
+}
+
 func (s *GracefulTeardownCheckerSuite) SetupTest() {
-	// OK: require in setup.
 	s.Require().NoError(nil)
 }
 
 func (s *GracefulTeardownCheckerSuite) TestSomething() {
-	// OK: require in test method.
+	s.Require().NoError(nil)
+}
+
+func (s *GracefulTeardownCheckerSuite) BeforeTest(_, _ string) {
+	s.Require().NoError(nil)
+}
+
+func (s *GracefulTeardownCheckerSuite) SetupSubTest() {
 	s.Require().NoError(nil)
 }
 
 func (s *GracefulTeardownCheckerSuite) TearDownTest() {
-	// OK: assert in teardown.
 	s.Assert().NoError(nil)
 	s.NoError(nil)
-
-	// Bad: require in teardown.
-	s.Require().NoError(nil) // want "graceful-teardown: do not use require in cleanup code"
+	s.Require().NoError(nil)                      // want "graceful-teardown: do not use fatal assertions in cleanup code"
+	s.Require().NoErrorf(nil, "unexpected error") // want "graceful-teardown: do not use fatal assertions in cleanup code"
 }
 
 func (s *GracefulTeardownCheckerSuite) TearDownSuite() {
-	// Bad: require in teardown suite.
-	s.Require().NoError(nil) // want "graceful-teardown: do not use require in cleanup code"
+	s.Require().NoError(nil) // want "graceful-teardown: do not use fatal assertions in cleanup code"
 }
 
 func (s *GracefulTeardownCheckerSuite) AfterTest(_, _ string) {
-	// Bad: require in AfterTest.
-	s.Require().NoError(nil) // want "graceful-teardown: do not use require in cleanup code"
+	s.Require().NoError(nil) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+}
+
+func (s *GracefulTeardownCheckerSuite) TearDownSubTest() {
+	s.Require().NoError(nil) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+}
+
+func (s *GracefulTeardownCheckerSuite) HandleStats(_ string, _ *suite.SuiteInformation) {
+	s.Require().NoError(nil) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+}
+
+type ordinaryTester struct{}
+
+func (ordinaryTester) TearDownTest(t *testing.T) {
+	req.NoError(t, nil)
+}
+
+type wrongSignatureSuite struct{ suite.Suite }
+
+func (s *wrongSignatureSuite) TearDownTest(err error) {
+	s.Require().NoError(err)
 }

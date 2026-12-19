@@ -37,6 +37,7 @@ var checkerTestsGenerators = []CheckerTestsGenerator{
 	FloatCompareTestsGenerator{},
 	FormatterTestsGenerator{},
 	GoRequireTestsGenerator{},
+	GracefulTeardownTestsGenerator{},
 	LenTestsGenerator{},
 	MockExpectTestsGenerator{},
 	NegativePositiveTestsGenerator{},
@@ -51,7 +52,6 @@ var checkerTestsGenerators = []CheckerTestsGenerator{
 	SuiteTHelperTestsGenerator{},
 	TimeCompareTestsGenerator{},
 	UselessAssertTestsGenerator{},
-	GracefulTeardownTestsGenerator{},
 	ZeroTestsGenerator{},
 }
 
