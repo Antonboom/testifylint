@@ -103,6 +103,7 @@ https://golangci-lint.run/docs/linters/configuration/#testifylint
 | [float-compare](#float-compare)                     | ✅                  | ❌       |
 | [formatter](#formatter)                             | ✅                  | 🤏      |
 | [go-require](#go-require)                           | ✅                  | ❌       |
+| [graceful-teardown](#graceful-teardown)             | ❌                  | ❌       |
 | [len](#len)                                         | ✅                  | ✅       |
 | [mock-expect](#mock-expect)                         | ✅                  | 🤏      |
 | [negative-positive](#negative-positive)             | ✅                  | ✅       |
@@ -837,6 +838,43 @@ tests. You can turn off the check using the `--go-require.ignore-http-handlers` 
 Indirect callbacks, such as `go callback()` or `wg.Go(callback)`, are not supported.
 
 P.S. Look at [testify's issue](https://github.com/stretchr/testify/issues/772), related to assertions in the goroutines.
+
+---
+
+### graceful-teardown
+
+```go
+❌
+func (s *ServiceIntegrationSuite) TearDownTest() {
+    s.Require().NoError(s.producer.Close())
+    s.Require().NoError(s.consumer.Close())
+}
+
+t.Cleanup(func() {
+    require.NoError(t, db.Close())
+    require.NoError(t, conn.Close())
+})
+
+✅
+func (s *ServiceIntegrationSuite) TearDownTest() {
+    s.NoError(s.producer.Close())
+    s.NoError(s.consumer.Close())
+}
+
+t.Cleanup(func() {
+    assert.NoError(t, db.Close())
+    assert.NoError(t, conn.Close())
+})
+```
+
+**Autofix**: false. <br>
+**Enabled by default**: false. <br>
+**Reason**: Possible resource leaks and skipped suite teardown steps, because a failed `require` assertion or
+`assert.FailNow` stops the current goroutine.
+
+The checker covers inline `t.Cleanup` callbacks and suite teardown methods. Other registered `t.Cleanup`
+callbacks still run if one callback terminates early. Review the cleanup logic before replacing fatal assertions,
+since the remaining statements may rely on a successful assertion.
 
 ---
 

@@ -57,6 +57,7 @@ func TestAll(t *testing.T) {
 		"formatter",
 		"blank-import",
 		"go-require",
+		"graceful-teardown",
 		"mock-expect",
 		"require-error",
 		"suite-broken-parallel",
@@ -172,6 +173,9 @@ func TestIsEnabledByDefault(t *testing.T) {
 		t.FailNow()
 	}
 	if checkers.IsEnabledByDefault(checkers.NewSuiteTHelper().Name()) {
+		t.FailNow()
+	}
+	if checkers.IsEnabledByDefault(checkers.NewGracefulTeardown().Name()) {
 		t.FailNow()
 	}
 	if checkers.IsEnabledByDefault("unknown") {

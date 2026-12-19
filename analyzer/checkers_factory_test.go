@@ -72,6 +72,7 @@ func Test_newCheckers(t *testing.T) {
 	allAdvancedCheckers := []checkers.AdvancedChecker{
 		checkers.NewBlankImport(),
 		checkers.NewGoRequire(),
+		checkers.NewGracefulTeardown(),
 		checkers.NewMockExpect(),
 		checkers.NewRequireError(),
 		checkers.NewSuiteBrokenParallel(),
@@ -145,7 +146,7 @@ func Test_newCheckers(t *testing.T) {
 				},
 			},
 			expRegular:  replace(enabledByDefaultRegularCheckers, formatterWithoutEnabledOptions),
-			expAdvanced: allAdvancedCheckers,
+			expAdvanced: filter(allAdvancedCheckers, config.KnownCheckersValue{checkers.NewGracefulTeardown().Name()}),
 		},
 		{
 			name: "disable three checkers from enabled by default checkers",
