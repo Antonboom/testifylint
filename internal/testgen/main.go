@@ -37,6 +37,8 @@ var checkerTestsGenerators = []CheckerTestsGenerator{
 	FloatCompareTestsGenerator{},
 	FormatterTestsGenerator{},
 	GoRequireTestsGenerator{},
+	HTTPMethodTestsGenerator{},
+	HTTPStatusCodeTestsGenerator{},
 	LenTestsGenerator{},
 	MockExpectTestsGenerator{},
 	NegativePositiveTestsGenerator{},

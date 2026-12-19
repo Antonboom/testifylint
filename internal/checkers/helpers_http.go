@@ -9,6 +9,18 @@ import (
 	"github.com/Antonboom/testifylint/internal/analysisutil"
 )
 
+func newHTTPConstantDiagnostic(checker string, call *CallMeta, arg ast.Expr, name string) *analysis.Diagnostic {
+	constantName := "http." + name
+	return newDiagnostic(checker, call, "use "+constantName, analysis.SuggestedFix{
+		Message: "Replace with " + constantName,
+		TextEdits: []analysis.TextEdit{{
+			Pos:     arg.Pos(),
+			End:     arg.End(),
+			NewText: []byte(constantName),
+		}},
+	})
+}
+
 func mimicHTTPHandler(pass *analysis.Pass, fType *ast.FuncType) bool {
 	httpHandlerFuncObj := analysisutil.ObjectOf(pass.Pkg, "net/http", "HandlerFunc")
 	if httpHandlerFuncObj == nil {

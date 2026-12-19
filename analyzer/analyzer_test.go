@@ -165,6 +165,13 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewGoRequire().Name()},
 		},
 		{
+			dir: "http-const-issue141",
+			flags: map[string]string{
+				"disable-all": "true",
+				"enable":      checkers.NewHTTPMethod().Name() + "," + checkers.NewHTTPStatusCode().Name(),
+			},
+		},
+		{
 			dir:   "not-std-funcs",
 			flags: map[string]string{"enable-all": "true"},
 		},
