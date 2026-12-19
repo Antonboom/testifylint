@@ -111,7 +111,7 @@ func newSuggestedFuncRemoving(
 	fnArgs ...ast.Expr,
 ) analysis.SuggestedFix {
 	return analysis.SuggestedFix{
-		Message: fmt.Sprintf("Remove `%s`", fnName),
+		Message: fmt.Sprintf("Remove %#q", fnName),
 		TextEdits: []analysis.TextEdit{
 			{
 				Pos:     fnPos.Pos(),
@@ -131,7 +131,7 @@ func newSuggestedFuncReplacement(
 		proposedFn += "f"
 	}
 	return analysis.SuggestedFix{
-		Message:   fmt.Sprintf("Replace `%s` with `%s`", call.Fn.Name, proposedFn),
+		Message:   fmt.Sprintf("Replace %#q with %#q", call.Fn.Name, proposedFn),
 		TextEdits: append([]analysis.TextEdit{newReplaceFnTextEdit(call.Fn, proposedFn)}, additionalEdits...),
 	}
 }
