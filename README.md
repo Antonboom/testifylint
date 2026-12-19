@@ -51,8 +51,8 @@ $ testifylint --fix ./...
 Fixing with `golangci-lint` is currently **unavailable** due to
 [golangci/golangci-lint#1779](https://github.com/golangci/golangci-lint/issues/1779).
 
-Be aware that there may be missing or unused imports after the fix. Update them and format them with
-[`gci`](https://golangci-lint.run/docs/formatters/configuration/#gci).
+Be aware that there may be missing or unused imports after the fix. Run
+[`goimports`](https://golangci-lint.run/docs/formatters/configuration/#goimports).
 
 ## Configuring
 
