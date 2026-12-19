@@ -35,6 +35,10 @@ func NewDefault() Config {
 		SuiteExtraAssertCall: SuiteExtraAssertCallConfig{
 			Mode: checkers.DefaultSuiteExtraAssertCallMode,
 		},
+		SuiteConsistency: SuiteConsistencyConfig{
+			ReceiverNames:   ReceiverNamesValue{checkers.DefaultSuiteConsistencyReceiverName},
+			TestNamePattern: RegexpValue{Regexp: checkers.DefaultSuiteConsistencyTestNamePattern},
+		},
 		TimeCompare: TimeCompareConfig{
 			SuppressCallsPattern: RegexpValue{checkers.DefaultTimeCompareSuppressCallsPattern},
 		},
@@ -54,6 +58,7 @@ type Config struct {
 	GoRequire            GoRequireConfig
 	RequireError         RequireErrorConfig
 	SuiteExtraAssertCall SuiteExtraAssertCallConfig
+	SuiteConsistency     SuiteConsistencyConfig
 	TimeCompare          TimeCompareConfig
 }
 
@@ -89,6 +94,12 @@ type SuiteExtraAssertCallConfig struct {
 	Mode checkers.SuiteExtraAssertCallMode
 }
 
+// SuiteConsistencyConfig implements configuration of checkers.SuiteConsistency.
+type SuiteConsistencyConfig struct {
+	ReceiverNames   ReceiverNamesValue
+	TestNamePattern RegexpValue
+}
+
 // TimeCompareConfig implements configuration of checkers.TimeCompare.
 type TimeCompareConfig struct {
 	SuppressCallsPattern RegexpValue
@@ -119,6 +130,10 @@ func (cfg Config) Validate() error {
 		if cfg.EnabledCheckers.Contains(checker) {
 			return fmt.Errorf("checker %q disabled and enabled at one moment", checker)
 		}
+	}
+
+	if err := cfg.SuiteConsistency.ReceiverNames.validate(); err != nil {
+		return fmt.Errorf("suite-consistency.receiver-names: %w", err)
 	}
 
 	return nil
@@ -160,6 +175,13 @@ func BindToFlags(cfg *Config, fs *flag.FlagSet) {
 	fs.Var(NewEnumValue(suiteExtraAssertCallModeAsString, &cfg.SuiteExtraAssertCall.Mode),
 		"suite-extra-assert-call.mode",
 		"to require or remove extra Assert() call")
+
+	fs.Var(&cfg.SuiteConsistency.ReceiverNames,
+		"suite-consistency.receiver-names",
+		"comma-separated allowed suite receiver names, in preference order")
+	fs.Var(&cfg.SuiteConsistency.TestNamePattern,
+		"suite-consistency.test-name-pattern",
+		"regexp for suite test method names")
 
 	fs.Var(&cfg.TimeCompare.SuppressCallsPattern,
 		"time-compare.suppress-calls-pattern",

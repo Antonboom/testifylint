@@ -74,6 +74,7 @@ $ testifylint --expected-actual.pattern="^wanted$" ./...
 $ testifylint --formatter.check-format-string --formatter.require-f-funcs --formatter.require-string-msg ./...
 $ testifylint --go-require.ignore-http-handlers ./...
 $ testifylint --require-error.fn-pattern="^(Errorf?|NoErrorf?)$" ./...
+$ testifylint --enable=suite-consistency --suite-consistency.receiver-names=s,cs,ds --suite-consistency.test-name-pattern='^Test[A-Z][a-zA-Z0-9]*(_[A-Z][a-zA-Z0-9]*)*$' ./...
 $ testifylint --suite-extra-assert-call.mode=require ./...
 $ testifylint --time-compare.suppress-calls-pattern="UTC|Round" ./...
 ```
@@ -110,6 +111,7 @@ https://golangci-lint.run/docs/linters/configuration/#testifylint
 | [regexp](#regexp)                                   | ✅                  | 🤏      |
 | [require-error](#require-error)                     | ✅                  | ❌       |
 | [suite-broken-parallel](#suite-broken-parallel)     | ✅                  | ✅       |
+| [suite-consistency](#suite-consistency)             | ❌                  | 🤏      |
 | [suite-dont-use-pkg](#suite-dont-use-pkg)           | ✅                  | ✅       |
 | [suite-extra-assert-call](#suite-extra-assert-call) | ✅                  | ✅       |
 | [suite-method-signature](#suite-method-signature)   | ✅                  | ❌       |
@@ -1200,6 +1202,52 @@ Autofix is disabled because in the most cases it requires rewriting the assertio
 code.
 
 The checker is especially useful in combination with [suite-dont-use-pkg](#suite-dont-use-pkg).
+
+---
+
+### suite-consistency
+
+```go
+import (
+    "testing"
+    "github.com/stretchr/testify/suite"
+)
+
+❌
+type BalanceSubscriptionSuite struct {
+    suite.Suite
+}
+
+func TestBalanceSubs_Run(t *testing.T) {
+    suite.Run(t, new(BalanceSubscriptionSuite))
+}
+
+func (suite *BalanceSubscriptionSuite) Test_Subscribe() {}
+func (s *BalanceSubscriptionSuite) TestSubscribe__Retry_Timeout() {}
+
+✅
+type BalanceSubscriptionSuite struct {
+    suite.Suite
+}
+
+func TestBalanceSubscriptionSuite(t *testing.T) {
+    suite.Run(t, new(BalanceSubscriptionSuite))
+}
+
+func (s *BalanceSubscriptionSuite) TestSubscribe() {}
+func (s *BalanceSubscriptionSuite) TestSubscribe_Retry_Timeout() {}
+```
+
+1. Each suite type should use one receiver name consistently across its methods. The default allowed name is `s`.
+Use `--suite-consistency.receiver-names=s,cs,ds` to let individual suite types use different names. To disable receiver
+name checking, set `--suite-consistency.receiver-names=''`.
+
+2. Suite test method names default to `TestMyLogic`, with optional suffixes such as `TestMyLogic_SubTest_AnotherCase`.
+To disable suite test method name checking, set `--suite-consistency.test-name-pattern='.*'`.
+
+**Autofix**: partially (runner functions in external test packages and named receivers when the rename is safe). <br>
+**Enabled by default**: false. <br>
+**Reason**: Consistent suite implementation. <br>
 
 ---
 

@@ -69,6 +69,12 @@ func newCheckers(cfg config.Config) ([]checkers.RegularChecker, []checkers.Advan
 		case *checkers.SuiteExtraAssertCall:
 			c.SetMode(cfg.SuiteExtraAssertCall.Mode)
 
+		case *checkers.SuiteConsistency:
+			c.SetReceiverNames(cfg.SuiteConsistency.ReceiverNames)
+			c.SetTestNamePattern(cfg.SuiteConsistency.TestNamePattern.Regexp)
+			_, suiteTHelperEnabled := enabledCheckersSet[checkers.NewSuiteTHelper().Name()]
+			c.SetSuiteTHelperEnabled(suiteTHelperEnabled)
+
 		case *checkers.TimeCompare:
 			c.SetSuppressCallsPattern(cfg.TimeCompare.SuppressCallsPattern.Regexp)
 		}

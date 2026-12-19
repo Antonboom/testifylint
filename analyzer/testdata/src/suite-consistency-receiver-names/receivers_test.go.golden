@@ -1,0 +1,32 @@
+package receivernames
+
+import "github.com/stretchr/testify/suite"
+
+type ContextSuite struct{ suite.Suite }
+
+func (cs *ContextSuite) SetupSuite() {}
+
+func (cs *ContextSuite) TearDownSuite() { // want "suite-consistency: suite receiver name ctx does not match configured name cs"
+	cs.T().Log("done")
+}
+
+type DBSuite struct{ ContextSuite }
+
+func (ds *DBSuite) SetupSuite() {}
+
+func (ds *DBSuite) TearDownSuite() {}
+
+type MixedSuite[T any] struct{ suite.Suite }
+
+func (cs *MixedSuite[T]) SetupSuite() { // want "suite-consistency: suite receiver name ds does not match configured name cs"
+	cs.T().Log("start")
+}
+
+type UnmatchedSuite struct{ suite.Suite }
+
+func (s *UnmatchedSuite) TestFirst() { // want "suite-consistency: suite receiver name other does not match configured name s"
+	s.True(true)
+}
+
+func (s *UnmatchedSuite) TestSecond() { // want "suite-consistency: suite receiver name other does not match configured name s"
+}

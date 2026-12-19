@@ -199,6 +199,44 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewSuiteExtraAssertCall().Name()},
 		},
 		{
+			dir: "suite-consistency-custom",
+			flags: map[string]string{
+				"disable-all":                         "true",
+				"enable":                              checkers.NewSuiteConsistency().Name(),
+				"suite-consistency.receiver-names":    "suite",
+				"suite-consistency.test-name-pattern": `^Test_[A-Z][a-zA-Z0-9]*$`,
+			},
+		},
+		{
+			dir:   "suite-consistency-embedded",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewSuiteConsistency().Name()},
+		},
+		{
+			dir:   "suite-consistency-internal-runner",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewSuiteConsistency().Name()},
+		},
+		{
+			dir: "suite-consistency-receiver-names",
+			flags: map[string]string{
+				"disable-all":                      "true",
+				"enable":                           checkers.NewSuiteConsistency().Name(),
+				"suite-consistency.receiver-names": "s,cs,ds",
+			},
+		},
+		{
+			dir: "suite-consistency-with-dont-use-pkg",
+			flags: map[string]string{
+				"enable": checkers.NewSuiteConsistency().Name(),
+			},
+		},
+		{
+			dir: "suite-consistency-with-thelper",
+			flags: map[string]string{
+				"disable-all": "true",
+				"enable":      "suite-consistency,suite-thelper",
+			},
+		},
+		{
 			dir: "suite-require-extra-assert-call",
 			flags: map[string]string{
 				"disable-all":                  "true",

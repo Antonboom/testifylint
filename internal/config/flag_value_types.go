@@ -3,6 +3,7 @@ package config
 import (
 	"flag"
 	"fmt"
+	"go/token"
 	"regexp"
 	"slices"
 	"sort"
@@ -14,6 +15,7 @@ import (
 var (
 	_ flag.Value = (*KnownCheckersValue)(nil)
 	_ flag.Value = (*RegexpValue)(nil)
+	_ flag.Value = (*ReceiverNamesValue)(nil)
 	_ flag.Value = (*EnumValue[checkers.SuiteExtraAssertCallMode])(nil)
 )
 
@@ -38,6 +40,40 @@ func (kcv *KnownCheckersValue) Set(v string) error {
 
 func (kcv KnownCheckersValue) Contains(v string) bool {
 	return slices.Contains(kcv, v)
+}
+
+// ReceiverNamesValue is an ordered, comma-separated list of receiver identifiers.
+type ReceiverNamesValue []string
+
+func (names ReceiverNamesValue) String() string {
+	return strings.Join(names, ",")
+}
+
+func (names *ReceiverNamesValue) Set(value string) error {
+	var parsed ReceiverNamesValue
+	if value != "" {
+		parsed = strings.Split(value, ",")
+		for i, name := range parsed {
+			parsed[i] = strings.TrimSpace(name)
+		}
+	}
+	if err := parsed.validate(); err != nil {
+		return err
+	}
+	*names = parsed
+	return nil
+}
+
+func (names ReceiverNamesValue) validate() error {
+	for i, name := range names {
+		if !token.IsIdentifier(name) || name == "_" {
+			return fmt.Errorf("invalid receiver name %q: expected a non-blank Go identifier", name)
+		}
+		if slices.Contains(names[:i], name) {
+			return fmt.Errorf("duplicate receiver name %q", name)
+		}
+	}
+	return nil
 }
 
 // RegexpValue is a special wrapper for support of flag.FlagSet over regexp.Regexp.

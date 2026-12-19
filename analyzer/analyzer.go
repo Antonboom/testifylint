@@ -3,6 +3,7 @@ package analyzer
 import (
 	"fmt"
 	"go/ast"
+	"slices"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/passes/inspect"
@@ -61,13 +62,27 @@ func (tl *testifyLint) run(pass *analysis.Pass) (any, error) {
 	}
 
 	// Regular checkers.
+	var suiteAssertionEdits []analysis.TextEdit
 	insp.Preorder([]ast.Node{(*ast.CallExpr)(nil)}, func(node ast.Node) {
-		tl.regularCheck(pass, node.(*ast.CallExpr))
+		if d := tl.regularCheck(pass, node.(*ast.CallExpr)); d != nil {
+			pass.Report(*d)
+			if d.Category == checkers.NewSuiteDontUsePkg().Name() {
+				for _, fix := range d.SuggestedFixes {
+					suiteAssertionEdits = append(suiteAssertionEdits, fix.TextEdits...)
+				}
+			}
+		}
 	})
 
 	// Advanced checkers.
 	for _, ch := range tl.advancedCheckers {
 		for _, d := range ch.Check(pass, insp) {
+			if _, ok := ch.(*checkers.SuiteConsistency); ok && len(suiteAssertionEdits) != 0 {
+				// Rewrite package assertions before renaming their receiver.
+				d.SuggestedFixes = slices.DeleteFunc(d.SuggestedFixes, func(fix analysis.SuggestedFix) bool {
+					return editsOverlap(fix.TextEdits, suiteAssertionEdits)
+				})
+			}
 			pass.Report(d)
 		}
 	}
@@ -75,18 +90,29 @@ func (tl *testifyLint) run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-func (tl *testifyLint) regularCheck(pass *analysis.Pass, ce *ast.CallExpr) {
+func (tl *testifyLint) regularCheck(pass *analysis.Pass, ce *ast.CallExpr) *analysis.Diagnostic {
 	call := checkers.NewCallMeta(pass, ce)
 	if nil == call {
-		return
+		return nil
 	}
 
 	for _, ch := range tl.regularCheckers {
 		if d := ch.Check(pass, call); d != nil {
-			pass.Report(*d)
 			// NOTE(a.telyshev): I'm not interested in multiple diagnostics per assertion.
 			// This simplifies the code and also makes the linter more efficient.
-			return
+			return d
 		}
 	}
+	return nil
+}
+
+func editsOverlap(a, b []analysis.TextEdit) bool {
+	for _, left := range a {
+		for _, right := range b {
+			if left.Pos < right.End && right.Pos < left.End {
+				return true
+			}
+		}
+	}
+	return false
 }
