@@ -5,19 +5,18 @@ package httpmethod
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	req "github.com/stretchr/testify/require"
 )
 
 func httpOK(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func httpHelloName(w http.ResponseWriter, r *http.Request) {
-	name := r.FormValue("name")
-	_, _ = fmt.Fprintf(w, "Hello, %s!", name)
+func httpHello(w http.ResponseWriter, r *http.Request) {
+	_, _ = fmt.Fprint(w, "Hello")
 }
 
 func httpError(w http.ResponseWriter, r *http.Request) {
@@ -29,47 +28,63 @@ func httpRedirect(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestHttpMethodChecker(t *testing.T) {
+	type (
+		methodAlias     = string
+		assertionsAlias = assert.Assertions
+	)
+	var method methodAlias = "GET"
+	const customMethod = "GET"
+	var a *assertionsAlias = assert.New(t)
+
 	// Invalid.
 	{
-		assert.HTTPStatusCode(t, httpOK, "get", "/index", nil, http.StatusOK)                                                                           // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPStatusCodef(t, httpOK, "get", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")                                         // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPStatusCode(t, httpOK, "Get", "/index", nil, http.StatusOK)                                                                           // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPStatusCodef(t, httpOK, "Get", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")                                         // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPStatusCode(t, httpOK, "GET", "/index", nil, http.StatusOK)                                                                           // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPStatusCodef(t, httpOK, "GET", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")                                         // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPBodyContains(t, httpHelloName, "GET", "/", url.Values{"name": []string{"World"}}, "Hello, World!")                                   // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPBodyContainsf(t, httpHelloName, "GET", "/", url.Values{"name": []string{"World"}}, "Hello, World!", "msg with args %d %s", 42, "42") // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPBodyNotContains(t, httpHelloName, "POST", "/", nil, "Goodbye")                                                                       // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPBodyNotContainsf(t, httpHelloName, "POST", "/", nil, "Goodbye", "msg with args %d %s", 42, "42")                                     // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPError(t, httpError, "DELETE", "/resource", nil)                                                                                      // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPErrorf(t, httpError, "DELETE", "/resource", nil, "msg with args %d %s", 42, "42")                                                    // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPRedirect(t, httpRedirect, "PUT", "/old", nil)                                                                                        // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPRedirectf(t, httpRedirect, "PUT", "/old", nil, "msg with args %d %s", 42, "42")                                                      // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPSuccess(t, httpOK, "PATCH", "/update", nil)                                                                                          // want "http-method: use net/http constant instead of string literal"
-		assert.HTTPSuccessf(t, httpOK, "PATCH", "/update", nil, "msg with args %d %s", 42, "42")                                                        // want "http-method: use net/http constant instead of string literal"
+		assert.HTTPStatusCode(t, httpOK, "GET", "/index", nil, http.StatusOK)                                       // want "http-method: use http\\.MethodGet"
+		assert.HTTPStatusCodef(t, httpOK, "GET", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")     // want "http-method: use http\\.MethodGet"
+		assert.HTTPStatusCode(t, httpOK, "HEAD", "/index", nil, http.StatusOK)                                      // want "http-method: use http\\.MethodHead"
+		assert.HTTPStatusCodef(t, httpOK, "HEAD", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")    // want "http-method: use http\\.MethodHead"
+		assert.HTTPStatusCode(t, httpOK, "CONNECT", "/index", nil, http.StatusOK)                                   // want "http-method: use http\\.MethodConnect"
+		assert.HTTPStatusCodef(t, httpOK, "CONNECT", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42") // want "http-method: use http\\.MethodConnect"
+		assert.HTTPStatusCode(t, httpOK, "OPTIONS", "/index", nil, http.StatusOK)                                   // want "http-method: use http\\.MethodOptions"
+		assert.HTTPStatusCodef(t, httpOK, "OPTIONS", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42") // want "http-method: use http\\.MethodOptions"
+		assert.HTTPStatusCode(t, httpOK, "TRACE", "/index", nil, http.StatusOK)                                     // want "http-method: use http\\.MethodTrace"
+		assert.HTTPStatusCodef(t, httpOK, "TRACE", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")   // want "http-method: use http\\.MethodTrace"
+		assert.HTTPBodyContains(t, httpHello, "\x47ET", "/", nil, "Hello")                                          // want "http-method: use http\\.MethodGet"
+		assert.HTTPBodyContainsf(t, httpHello, "\x47ET", "/", nil, "Hello", "msg with args %d %s", 42, "42")        // want "http-method: use http\\.MethodGet"
+		assert.HTTPBodyNotContains(t, httpHello, "POST", "/", nil, "Goodbye")                                       // want "http-method: use http\\.MethodPost"
+		assert.HTTPBodyNotContainsf(t, httpHello, "POST", "/", nil, "Goodbye", "msg with args %d %s", 42, "42")     // want "http-method: use http\\.MethodPost"
+		assert.HTTPError(t, httpError, "DELETE", "/resource", nil)                                                  // want "http-method: use http\\.MethodDelete"
+		assert.HTTPErrorf(t, httpError, "DELETE", "/resource", nil, "msg with args %d %s", 42, "42")                // want "http-method: use http\\.MethodDelete"
+		assert.HTTPRedirect(t, httpRedirect, "PUT", "/old", nil)                                                    // want "http-method: use http\\.MethodPut"
+		assert.HTTPRedirectf(t, httpRedirect, "PUT", "/old", nil, "msg with args %d %s", 42, "42")                  // want "http-method: use http\\.MethodPut"
+		assert.HTTPSuccess(t, httpOK, `PATCH`, "/update", nil)                                                      // want "http-method: use http\\.MethodPatch"
+		assert.HTTPSuccessf(t, httpOK, `PATCH`, "/update", nil, "msg with args %d %s", 42, "42")                    // want "http-method: use http\\.MethodPatch"
+		assert.HTTPBody(httpHello, "GET", "/", nil)                                                                 // want "http-method: use http\\.MethodGet"
+		req.HTTPStatusCode(t, httpOK, "GET", "/index", nil, http.StatusOK)                                          // want "http-method: use http\\.MethodGet"
+		req.HTTPStatusCodef(t, httpOK, "GET", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")        // want "http-method: use http\\.MethodGet"
+		a.HTTPStatusCode(httpOK, "GET", "/index", nil, http.StatusOK)                                               // want "http-method: use http\\.MethodGet"
+		a.HTTPStatusCodef(httpOK, "GET", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")             // want "http-method: use http\\.MethodGet"
 	}
 
 	// Valid.
 	{
 		assert.HTTPStatusCode(t, httpOK, http.MethodGet, "/index", nil, http.StatusOK)
 		assert.HTTPStatusCodef(t, httpOK, http.MethodGet, "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")
-		assert.HTTPBodyContains(t, httpHelloName, http.MethodGet, "/", url.Values{"name": []string{"World"}}, "Hello, World!")
-		assert.HTTPBodyContainsf(t, httpHelloName, http.MethodGet, "/", url.Values{"name": []string{"World"}}, "Hello, World!", "msg with args %d %s", 42, "42")
-		assert.HTTPBodyNotContains(t, httpHelloName, http.MethodPost, "/", nil, "Goodbye")
-		assert.HTTPBodyNotContainsf(t, httpHelloName, http.MethodPost, "/", nil, "Goodbye", "msg with args %d %s", 42, "42")
-		assert.HTTPError(t, httpError, http.MethodDelete, "/resource", nil)
-		assert.HTTPErrorf(t, httpError, http.MethodDelete, "/resource", nil, "msg with args %d %s", 42, "42")
-		assert.HTTPRedirect(t, httpRedirect, http.MethodPut, "/old", nil)
-		assert.HTTPRedirectf(t, httpRedirect, http.MethodPut, "/old", nil, "msg with args %d %s", 42, "42")
-		assert.HTTPSuccess(t, httpOK, http.MethodPatch, "/update", nil)
-		assert.HTTPSuccessf(t, httpOK, http.MethodPatch, "/update", nil, "msg with args %d %s", 42, "42")
+		assert.HTTPStatusCode(t, httpOK, "get", "/index", nil, http.StatusOK)
+		assert.HTTPStatusCodef(t, httpOK, "get", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")
+		assert.HTTPStatusCode(t, httpOK, "Get", "/index", nil, http.StatusOK)
+		assert.HTTPStatusCodef(t, httpOK, "Get", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")
+		assert.HTTPStatusCode(t, httpOK, "", "/index", nil, http.StatusOK)
+		assert.HTTPStatusCodef(t, httpOK, "", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")
+		assert.HTTPStatusCode(t, httpOK, "PROPFIND", "/index", nil, http.StatusOK)
+		assert.HTTPStatusCodef(t, httpOK, "PROPFIND", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")
+		assert.HTTPStatusCode(t, httpOK, method, "/index", nil, http.StatusOK)
+		assert.HTTPStatusCodef(t, httpOK, method, "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")
+		assert.HTTPStatusCode(t, httpOK, customMethod, "/index", nil, http.StatusOK)
+		assert.HTTPStatusCodef(t, httpOK, customMethod, "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")
+		assert.HTTPBody(httpHello, http.MethodGet, "/", nil)
 	}
+}
 
-	// Ignored.
-	{
-		assert.HTTPStatusCode(t, httpOK, "FOO", "/index", nil, http.StatusOK)
-		assert.HTTPStatusCodef(t, httpOK, "FOO", "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")
-		assert.HTTPBodyContains(t, httpHelloName, "FOO", "/", url.Values{"name": []string{"World"}}, "Hello, World!")
-		assert.HTTPBodyContainsf(t, httpHelloName, "FOO", "/", url.Values{"name": []string{"World"}}, "Hello, World!", "msg with args %d %s", 42, "42")
-	}
+func checkGenericMethod[T ~string](t *testing.T, method T) {
+	assert.HTTPSuccess(t, httpOK, string(method), "/", nil)
 }

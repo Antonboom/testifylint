@@ -1,6 +1,7 @@
 package checkerspriority
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,4 +25,8 @@ func TestCheckersPriority(t *testing.T) {
 	// `regexp` > `useless-assert`
 	pattern := []byte("message")
 	assert.Regexp(t, pattern, pattern) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+
+	// `http-status-code` > `http-method`
+	handler := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
+	assert.HTTPStatusCode(t, handler, "GET", "/", nil, 200) // want "http-status-code: use http\\.StatusOK"
 }

@@ -1,6 +1,7 @@
 package checkerspriority
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,7 +13,7 @@ func TestCheckersPriority(t *testing.T) {
 	var b bool
 
 	// `empty` > `expected-actual` > `len`
-	assert.Empty(t, []int{}) // want "empty: use assert\\.Empty"
+	assert.Empty(t, []int{})         // want "empty: use assert\\.Empty"
 	assert.Equal(t, 3, len([]int{})) // want "expected-actual: need to reverse actual and expected values"
 
 	// `float-compare` > `bool-compare` > `compares` > `expected-actual`
@@ -24,4 +25,8 @@ func TestCheckersPriority(t *testing.T) {
 	// `regexp` > `useless-assert`
 	pattern := []byte("message")
 	assert.Regexp(t, pattern, pattern) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+
+	// `http-status-code` > `http-method`
+	handler := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
+	assert.HTTPStatusCode(t, handler, "GET", "/", nil, http.StatusOK) // want "http-status-code: use http\\.StatusOK"
 }

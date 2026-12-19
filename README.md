@@ -51,7 +51,8 @@ $ testifylint --fix ./...
 Fixing with `golangci-lint` is currently **unavailable** due to
 [golangci/golangci-lint#1779](https://github.com/golangci/golangci-lint/issues/1779).
 
-Be aware that there may be unused imports after the fix, run `go fmt`.
+Be aware that there may be missing or unused imports after the fix. Run
+[`goimports`](https://golangci-lint.run/docs/formatters/configuration/#goimports).
 
 ## Configuring
 
@@ -102,7 +103,7 @@ https://golangci-lint.run/docs/linters/configuration/#testifylint
 | [float-compare](#float-compare)                     | ✅                  | ❌       |
 | [formatter](#formatter)                             | ✅                  | 🤏      |
 | [go-require](#go-require)                           | ✅                  | ❌       |
-| [http-method](#http-method)                         | ✅                  | ✅       |
+| [http-method](#http-method)                         | ❌                  | ✅       |
 | [http-status-code](#http-status-code)               | ✅                  | ✅       |
 | [len](#len)                                         | ✅                  | ✅       |
 | [mock-expect](#mock-expect)                         | ✅                  | 🤏      |
@@ -844,34 +845,35 @@ P.S. Look at [testify's issue](https://github.com/stretchr/testify/issues/772), 
 ### http-method
 
 ```go
-❌
-assert.HTTPStatusCode(t, handler, "GET", "/index", nil, http.StatusOK)
-assert.HTTPBodyContains(t, handler, "GET", "/index", nil, "counter")
+❌   assert.HTTPStatusCode(t, handler, "GET", "/index", nil, http.StatusOK)
+     assert.HTTPBodyContains(t, handler, "GET", "/index", nil, "counter")
 
-✅
-assert.HTTPStatusCode(t, handler, http.MethodGet, "/index", nil, http.StatusOK)
-assert.HTTPBodyContains(t, handler, http.MethodGet, "/index", nil, "counter")
+✅   assert.HTTPStatusCode(t, handler, http.MethodGet, "/index", nil, http.StatusOK)
+     assert.HTTPBodyContains(t, handler, http.MethodGet, "/index", nil, "counter")
 ```
 
 **Autofix**: true. <br>
-**Enabled by default**: true. <br>
-**Reason**: Cleaner code and meaningful constants instead of string literals. This checker is similar to the [usestdlibvars](https://golangci-lint.run/usage/linters/#usestdlibvars) linter. <br>
+**Enabled by default**: false. <br>
+**Reason**: Use standard library constants for HTTP methods, as in the
+[`usestdlibvars`](https://golangci-lint.run/docs/linters/configuration/#usestdlibvars) linter.
+
+HTTP method names are case-sensitive. Only literals that exactly match standard method constants are replaced.
+The checker is opt-in because HTTP method literals are also common in Go code.
 
 ---
 
 ### http-status-code
 
 ```go
-❌
-assert.HTTPStatusCode(t, handler, http.MethodGet, "/index", nil, 200)
+❌   assert.HTTPStatusCode(t, handler, http.MethodGet, "/index", nil, 200)
 
-✅
-assert.HTTPStatusCode(t, handler, http.MethodGet, "/index", nil, http.StatusOK)
+✅   assert.HTTPStatusCode(t, handler, http.MethodGet, "/index", nil, http.StatusOK)
 ```
 
 **Autofix**: true. <br>
 **Enabled by default**: true. <br>
-**Reason**: Cleaner code and meaningful constants instead of magical numbers. This checker is similar to the [usestdlibvars](https://golangci-lint.run/usage/linters/#usestdlibvars) linter. <br>
+**Reason**: Avoid magic numbers by using standard library constants, as in the
+[`usestdlibvars`](https://golangci-lint.run/docs/linters/configuration/#usestdlibvars) linter.
 
 ---
 

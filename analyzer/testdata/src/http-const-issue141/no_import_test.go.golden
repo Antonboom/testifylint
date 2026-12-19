@@ -1,0 +1,13 @@
+package httpconstissue141
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestHTTPConstantsWithoutImport(t *testing.T) {
+	method, status := "GET", 200
+	assert.HTTPStatusCode(t, handleOK, http.MethodGet, "/", nil, status) // want "http-method: use http\\.MethodGet"
+	assert.HTTPStatusCode(t, handleOK, method, "/", nil, http.StatusOK)  // want "http-status-code: use http\\.StatusOK"
+}

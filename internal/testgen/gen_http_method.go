@@ -15,82 +15,91 @@ func (HTTPMethodTestsGenerator) Checker() checkers.Checker {
 
 func (g HTTPMethodTestsGenerator) TemplateData() any {
 	checker := g.Checker().Name()
+	report := checker + ": use http."
 
 	return struct {
 		CheckerName       CheckerName
 		InvalidAssertions []Assertion
+		InvalidHTTPBody   Assertion
 		ValidAssertions   []Assertion
-		IgnoredAssertions []Assertion
 	}{
 		CheckerName: CheckerName(checker),
 		InvalidAssertions: []Assertion{
-			// HTTPMethod: method only
-			{
-				Fn:            "HTTPStatusCode",
-				Argsf:         `httpOK, "get", "/index", nil, http.StatusOK`,
-				ReportMsgf:    checker + ": use net/http constant instead of string literal",
-				ProposedArgsf: `httpOK, http.MethodGet, "/index", nil, http.StatusOK`,
-			},
-			{
-				Fn:            "HTTPStatusCode",
-				Argsf:         `httpOK, "Get", "/index", nil, http.StatusOK`,
-				ReportMsgf:    checker + ": use net/http constant instead of string literal",
-				ProposedArgsf: `httpOK, http.MethodGet, "/index", nil, http.StatusOK`,
-			},
 			{
 				Fn:            "HTTPStatusCode",
 				Argsf:         `httpOK, "GET", "/index", nil, http.StatusOK`,
-				ReportMsgf:    checker + ": use net/http constant instead of string literal",
+				ReportMsgf:    report + "MethodGet",
 				ProposedArgsf: `httpOK, http.MethodGet, "/index", nil, http.StatusOK`,
 			},
-			// HTTPBodyContains: method only
+			{
+				Fn:            "HTTPStatusCode",
+				Argsf:         `httpOK, "HEAD", "/index", nil, http.StatusOK`,
+				ReportMsgf:    report + "MethodHead",
+				ProposedArgsf: `httpOK, http.MethodHead, "/index", nil, http.StatusOK`,
+			},
+			{
+				Fn:            "HTTPStatusCode",
+				Argsf:         `httpOK, "CONNECT", "/index", nil, http.StatusOK`,
+				ReportMsgf:    report + "MethodConnect",
+				ProposedArgsf: `httpOK, http.MethodConnect, "/index", nil, http.StatusOK`,
+			},
+			{
+				Fn:            "HTTPStatusCode",
+				Argsf:         `httpOK, "OPTIONS", "/index", nil, http.StatusOK`,
+				ReportMsgf:    report + "MethodOptions",
+				ProposedArgsf: `httpOK, http.MethodOptions, "/index", nil, http.StatusOK`,
+			},
+			{
+				Fn:            "HTTPStatusCode",
+				Argsf:         `httpOK, "TRACE", "/index", nil, http.StatusOK`,
+				ReportMsgf:    report + "MethodTrace",
+				ProposedArgsf: `httpOK, http.MethodTrace, "/index", nil, http.StatusOK`,
+			},
 			{
 				Fn:            "HTTPBodyContains",
-				Argsf:         `httpHelloName, "GET", "/", url.Values{"name": []string{"World"}}, "Hello, World!"`,
-				ReportMsgf:    checker + ": use net/http constant instead of string literal",
-				ProposedArgsf: `httpHelloName, http.MethodGet, "/", url.Values{"name": []string{"World"}}, "Hello, World!"`,
+				Argsf:         `httpHello, "\x47ET", "/", nil, "Hello"`,
+				ReportMsgf:    report + "MethodGet",
+				ProposedArgsf: `httpHello, http.MethodGet, "/", nil, "Hello"`,
 			},
-			// HTTPBodyNotContains: method only
 			{
 				Fn:            "HTTPBodyNotContains",
-				Argsf:         `httpHelloName, "POST", "/", nil, "Goodbye"`,
-				ReportMsgf:    checker + ": use net/http constant instead of string literal",
-				ProposedArgsf: `httpHelloName, http.MethodPost, "/", nil, "Goodbye"`,
+				Argsf:         `httpHello, "POST", "/", nil, "Goodbye"`,
+				ReportMsgf:    report + "MethodPost",
+				ProposedArgsf: `httpHello, http.MethodPost, "/", nil, "Goodbye"`,
 			},
-			// HTTPError: method only
 			{
 				Fn:            "HTTPError",
 				Argsf:         `httpError, "DELETE", "/resource", nil`,
-				ReportMsgf:    checker + ": use net/http constant instead of string literal",
+				ReportMsgf:    report + "MethodDelete",
 				ProposedArgsf: `httpError, http.MethodDelete, "/resource", nil`,
 			},
-			// HTTPRedirect: method only
 			{
 				Fn:            "HTTPRedirect",
 				Argsf:         `httpRedirect, "PUT", "/old", nil`,
-				ReportMsgf:    checker + ": use net/http constant instead of string literal",
+				ReportMsgf:    report + "MethodPut",
 				ProposedArgsf: `httpRedirect, http.MethodPut, "/old", nil`,
 			},
-			// HTTPSuccess: method only
 			{
 				Fn:            "HTTPSuccess",
-				Argsf:         `httpOK, "PATCH", "/update", nil`,
-				ReportMsgf:    checker + ": use net/http constant instead of string literal",
+				Argsf:         "httpOK, `PATCH`, \"/update\", nil",
+				ReportMsgf:    report + "MethodPatch",
 				ProposedArgsf: `httpOK, http.MethodPatch, "/update", nil`,
 			},
 		},
+		InvalidHTTPBody: Assertion{
+			Fn:            "HTTPBody",
+			Argsf:         `httpHello, "GET", "/", nil`,
+			ReportMsgf:    report + "MethodGet",
+			ProposedArgsf: `httpHello, http.MethodGet, "/", nil`,
+		},
 		ValidAssertions: []Assertion{
 			{Fn: "HTTPStatusCode", Argsf: `httpOK, http.MethodGet, "/index", nil, http.StatusOK`},
-			{Fn: "HTTPBodyContains", Argsf: `httpHelloName, http.MethodGet, "/", url.Values{"name": []string{"World"}}, "Hello, World!"`},
-			{Fn: "HTTPBodyNotContains", Argsf: `httpHelloName, http.MethodPost, "/", nil, "Goodbye"`},
-			{Fn: "HTTPError", Argsf: `httpError, http.MethodDelete, "/resource", nil`},
-			{Fn: "HTTPRedirect", Argsf: `httpRedirect, http.MethodPut, "/old", nil`},
-			{Fn: "HTTPSuccess", Argsf: `httpOK, http.MethodPatch, "/update", nil`},
-		},
-		IgnoredAssertions: []Assertion{
-			// Uncommon HTTP methods should be ignored.
-			{Fn: "HTTPStatusCode", Argsf: `httpOK, "FOO", "/index", nil, http.StatusOK`},
-			{Fn: "HTTPBodyContains", Argsf: `httpHelloName, "FOO", "/", url.Values{"name": []string{"World"}}, "Hello, World!"`},
+			{Fn: "HTTPStatusCode", Argsf: `httpOK, "get", "/index", nil, http.StatusOK`},
+			{Fn: "HTTPStatusCode", Argsf: `httpOK, "Get", "/index", nil, http.StatusOK`},
+			{Fn: "HTTPStatusCode", Argsf: `httpOK, "", "/index", nil, http.StatusOK`},
+			{Fn: "HTTPStatusCode", Argsf: `httpOK, "PROPFIND", "/index", nil, http.StatusOK`},
+			{Fn: "HTTPStatusCode", Argsf: `httpOK, method, "/index", nil, http.StatusOK`},
+			{Fn: "HTTPStatusCode", Argsf: `httpOK, customMethod, "/index", nil, http.StatusOK`},
 		},
 	}
 }
@@ -114,19 +123,18 @@ package {{ .CheckerName.AsPkgName }}
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	req "github.com/stretchr/testify/require"
 )
 
 func httpOK(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func httpHelloName(w http.ResponseWriter, r *http.Request) {
-	name := r.FormValue("name")
-	_, _ = fmt.Fprintf(w, "Hello, %s!", name)
+func httpHello(w http.ResponseWriter, r *http.Request) {
+	_, _ = fmt.Fprint(w, "Hello")
 }
 
 func httpError(w http.ResponseWriter, r *http.Request) {
@@ -138,25 +146,34 @@ func httpRedirect(w http.ResponseWriter, r *http.Request) {
 }
 
 func {{ .CheckerName.AsTestName }}(t *testing.T) {
+	type (
+		methodAlias = string
+		assertionsAlias = assert.Assertions
+	)
+	var method methodAlias = "GET"
+	const customMethod = "GET"
+	var a *assertionsAlias = assert.New(t)
+
 	// Invalid.
 	{
-		{{- range $ai, $assrn := $.InvalidAssertions }}
+		{{- range $assrn := $.InvalidAssertions }}
 			{{ NewAssertionExpander.Expand $assrn "assert" "t" nil }}
 		{{- end }}
+		{{ NewAssertionExpander.NotFmtSingleMode.Expand $.InvalidHTTPBody "assert" "" nil }}
+		{{ NewAssertionExpander.Expand (index $.InvalidAssertions 0) "req" "t" nil }}
+		{{ NewAssertionExpander.Expand (index $.InvalidAssertions 0) "a" "" nil }}
 	}
 
 	// Valid.
 	{
-		{{- range $ai, $assrn := $.ValidAssertions }}
+		{{- range $assrn := $.ValidAssertions }}
 			{{ NewAssertionExpander.Expand $assrn "assert" "t" nil }}
 		{{- end }}
+		assert.HTTPBody(httpHello, http.MethodGet, "/", nil)
 	}
+}
 
-	// Ignored.
-	{
-		{{- range $ai, $assrn := $.IgnoredAssertions }}
-			{{ NewAssertionExpander.Expand $assrn "assert" "t" nil }}
-		{{- end }}
-	}
+func checkGenericMethod[T ~string](t *testing.T, method T) {
+	assert.HTTPSuccess(t, httpOK, string(method), "/", nil)
 }
 `

@@ -1,6 +1,9 @@
 package checkers
 
 import (
+	"go/constant"
+	"net/http"
+
 	"golang.org/x/tools/go/analysis"
 )
 
@@ -21,29 +24,34 @@ func (HTTPMethod) Name() string { return "http-method" }
 
 func (checker HTTPMethod) Check(pass *analysis.Pass, call *CallMeta) *analysis.Diagnostic {
 	switch call.Fn.NameFTrimmed {
-	case "HTTPBody",
-		"HTTPBodyContains",
-		"HTTPBodyNotContains",
-		"HTTPError",
-		"HTTPRedirect",
-		"HTTPSuccess",
-		"HTTPStatusCode":
-		if len(call.Args) < 2 {
-			return nil
-		}
-		valueEdit, importEdit := newHTTPMethodTextEdit(pass, call.Args[1])
-		if valueEdit == nil {
-			return nil
-		}
-		textEdits := []analysis.TextEdit{*valueEdit}
-		if importEdit != nil {
-			textEdits = append(textEdits, *importEdit)
-		}
-		return newDiagnostic(checker.Name(), call, "use net/http constant instead of string literal",
-			analysis.SuggestedFix{
-				Message:   "Replace with net/http constant",
-				TextEdits: textEdits,
-			})
+	case "HTTPBody", "HTTPBodyContains", "HTTPBodyNotContains", "HTTPError", "HTTPRedirect", "HTTPSuccess", "HTTPStatusCode":
+	default:
+		return nil
 	}
-	return nil
+	if len(call.Args) < 2 {
+		return nil
+	}
+
+	arg := call.Args[1]
+	if !isStringLit(arg) {
+		return nil
+	}
+	method := constant.StringVal(pass.TypesInfo.Types[arg].Value)
+	name, ok := httpMethods[method]
+	if !ok {
+		return nil
+	}
+	return newHTTPConstantDiagnostic(checker.Name(), call, arg, name)
+}
+
+var httpMethods = map[string]string{
+	http.MethodGet:     "MethodGet",
+	http.MethodHead:    "MethodHead",
+	http.MethodPost:    "MethodPost",
+	http.MethodPut:     "MethodPut",
+	http.MethodPatch:   "MethodPatch",
+	http.MethodDelete:  "MethodDelete",
+	http.MethodConnect: "MethodConnect",
+	http.MethodOptions: "MethodOptions",
+	http.MethodTrace:   "MethodTrace",
 }

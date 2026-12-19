@@ -7,28 +7,67 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	req "github.com/stretchr/testify/require"
 )
 
-func httpOK(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusOK)
+func respond(status int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+	}
 }
 
 func TestHttpStatusCodeChecker(t *testing.T) {
+	type (
+		statusAlias     = int
+		assertionsAlias = assert.Assertions
+	)
+	var status statusAlias = 200
+	const customCode = 999
+	var a *assertionsAlias = assert.New(t)
+
 	// Invalid.
 	{
-		assert.HTTPStatusCode(t, httpOK, http.MethodGet, "/index", nil, 200)                                   // want "http-status-code: use net/http constant instead of integer literal"
-		assert.HTTPStatusCodef(t, httpOK, http.MethodGet, "/index", nil, 200, "msg with args %d %s", 42, "42") // want "http-status-code: use net/http constant instead of integer literal"
+		assert.HTTPStatusCode(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 200)                                                 // want "http-status-code: use http\\.StatusOK"
+		assert.HTTPStatusCodef(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 200, "msg with args %d %s", 42, "42")               // want "http-status-code: use http\\.StatusOK"
+		assert.HTTPStatusCode(t, respond(http.StatusContinue), http.MethodGet, "/index", nil, 100)                                           // want "http-status-code: use http\\.StatusContinue"
+		assert.HTTPStatusCodef(t, respond(http.StatusContinue), http.MethodGet, "/index", nil, 100, "msg with args %d %s", 42, "42")         // want "http-status-code: use http\\.StatusContinue"
+		assert.HTTPStatusCode(t, respond(http.StatusMovedPermanently), http.MethodGet, "/index", nil, 301)                                   // want "http-status-code: use http\\.StatusMovedPermanently"
+		assert.HTTPStatusCodef(t, respond(http.StatusMovedPermanently), http.MethodGet, "/index", nil, 301, "msg with args %d %s", 42, "42") // want "http-status-code: use http\\.StatusMovedPermanently"
+		assert.HTTPStatusCode(t, respond(http.StatusNotFound), http.MethodGet, "/index", nil, 404)                                           // want "http-status-code: use http\\.StatusNotFound"
+		assert.HTTPStatusCodef(t, respond(http.StatusNotFound), http.MethodGet, "/index", nil, 404, "msg with args %d %s", 42, "42")         // want "http-status-code: use http\\.StatusNotFound"
+		assert.HTTPStatusCode(t, respond(511), http.MethodGet, "/index", nil, 511)                                                           // want "http-status-code: use http\\.StatusNetworkAuthenticationRequired"
+		assert.HTTPStatusCodef(t, respond(511), http.MethodGet, "/index", nil, 511, "msg with args %d %s", 42, "42")                         // want "http-status-code: use http\\.StatusNetworkAuthenticationRequired"
+		assert.HTTPStatusCode(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 0xC8)                                                // want "http-status-code: use http\\.StatusOK"
+		assert.HTTPStatusCodef(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 0xC8, "msg with args %d %s", 42, "42")              // want "http-status-code: use http\\.StatusOK"
+		assert.HTTPStatusCode(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 0o310)                                               // want "http-status-code: use http\\.StatusOK"
+		assert.HTTPStatusCodef(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 0o310, "msg with args %d %s", 42, "42")             // want "http-status-code: use http\\.StatusOK"
+		assert.HTTPStatusCode(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 0b11001000)                                          // want "http-status-code: use http\\.StatusOK"
+		assert.HTTPStatusCodef(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 0b11001000, "msg with args %d %s", 42, "42")        // want "http-status-code: use http\\.StatusOK"
+		assert.HTTPStatusCode(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 2_00)                                                // want "http-status-code: use http\\.StatusOK"
+		assert.HTTPStatusCodef(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 2_00, "msg with args %d %s", 42, "42")              // want "http-status-code: use http\\.StatusOK"
+		req.HTTPStatusCode(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 200)                                                    // want "http-status-code: use http\\.StatusOK"
+		req.HTTPStatusCodef(t, respond(http.StatusOK), http.MethodGet, "/index", nil, 200, "msg with args %d %s", 42, "42")                  // want "http-status-code: use http\\.StatusOK"
+		a.HTTPStatusCode(respond(http.StatusOK), http.MethodGet, "/index", nil, 200)                                                         // want "http-status-code: use http\\.StatusOK"
+		a.HTTPStatusCodef(respond(http.StatusOK), http.MethodGet, "/index", nil, 200, "msg with args %d %s", 42, "42")                       // want "http-status-code: use http\\.StatusOK"
 	}
 
 	// Valid.
 	{
-		assert.HTTPStatusCode(t, httpOK, http.MethodGet, "/index", nil, http.StatusOK)
-		assert.HTTPStatusCodef(t, httpOK, http.MethodGet, "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")
+		assert.HTTPStatusCode(t, respond(http.StatusOK), http.MethodGet, "/index", nil, http.StatusOK)
+		assert.HTTPStatusCodef(t, respond(http.StatusOK), http.MethodGet, "/index", nil, http.StatusOK, "msg with args %d %s", 42, "42")
+		assert.HTTPStatusCode(t, respond(306), http.MethodGet, "/index", nil, 306)
+		assert.HTTPStatusCodef(t, respond(306), http.MethodGet, "/index", nil, 306, "msg with args %d %s", 42, "42")
+		assert.HTTPStatusCode(t, respond(customCode), http.MethodGet, "/index", nil, 999)
+		assert.HTTPStatusCodef(t, respond(customCode), http.MethodGet, "/index", nil, 999, "msg with args %d %s", 42, "42")
+		assert.HTTPStatusCode(t, respond(customCode), http.MethodGet, "/index", nil, customCode)
+		assert.HTTPStatusCodef(t, respond(customCode), http.MethodGet, "/index", nil, customCode, "msg with args %d %s", 42, "42")
+		assert.HTTPStatusCode(t, respond(status), http.MethodGet, "/index", nil, status)
+		assert.HTTPStatusCodef(t, respond(status), http.MethodGet, "/index", nil, status, "msg with args %d %s", 42, "42")
+		assert.Equal(t, 200, status)
+		assert.Equalf(t, 200, status, "msg with args %d %s", 42, "42")
 	}
+}
 
-	// Ignored.
-	{
-		assert.HTTPStatusCode(t, httpOK, http.MethodGet, "/index", nil, 999)
-		assert.HTTPStatusCodef(t, httpOK, http.MethodGet, "/index", nil, 999, "msg with args %d %s", 42, "42")
-	}
+func checkGenericStatus[T ~int](t *testing.T, status T) {
+	assert.HTTPStatusCode(t, respond(int(status)), http.MethodGet, "/", nil, int(status))
 }

@@ -165,6 +165,13 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewGoRequire().Name()},
 		},
 		{
+			dir: "http-const-issue141",
+			flags: map[string]string{
+				"disable-all": "true",
+				"enable":      checkers.NewHTTPMethod().Name() + "," + checkers.NewHTTPStatusCode().Name(),
+			},
+		},
+		{
 			dir:   "not-std-funcs",
 			flags: map[string]string{"enable-all": "true"},
 		},
@@ -201,14 +208,6 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 				"enable":                       checkers.NewSuiteExtraAssertCall().Name(),
 				"suite-extra-assert-call.mode": "require",
 			},
-		},
-		{
-			dir:   "http-method-no-import",
-			flags: map[string]string{"disable-all": "true", "enable": checkers.NewHTTPMethod().Name()},
-		},
-		{
-			dir:   "http-status-code-no-import",
-			flags: map[string]string{"disable-all": "true", "enable": checkers.NewHTTPStatusCode().Name()},
 		},
 		{
 			dir:   "useless-assert-issue326",
