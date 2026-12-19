@@ -5,6 +5,8 @@
 - For checker changes, follow [CONTRIBUTING.md](CONTRIBUTING.md), including the test
   and pull request conventions.
 - For release validation, follow [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+- Write the library name as `` `testify` `` in documentation, issue comments, and
+  pull request descriptions.
 
 ## Preparing a pull request
 

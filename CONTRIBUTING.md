@@ -2,10 +2,10 @@
 
 ## Checker principles
 
-- Prefer Testify assertions that express the test's intent more clearly and simplify the code.
+- Prefer `testify` assertions that express the test's intent more clearly and simplify the code.
 - Focus on meaningful bugs, including assertions that silently pass, produce misleading results,
   or make tests flaky.
-- Rely on Testify's runtime validation when it reliably reports invalid arguments. Add static
+- Rely on `testify`'s runtime validation when it reliably reports invalid arguments. Add static
   validation when a misuse can escape those checks. A broader check for meaningless assertions
   may also detect assertions that always fail.
 - Preserve the behavior of working tests when providing autofixes, including argument types
