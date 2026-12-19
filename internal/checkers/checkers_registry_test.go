@@ -63,6 +63,7 @@ func TestAll(t *testing.T) {
 		"suite-method-signature",
 		"suite-subtest-run",
 		"suite-thelper",
+		"wrong-t",
 	}
 	if !slices.Equal(expected, checkerList) {
 		t.Fatalf("unexpected list: %#v", checkerList)
@@ -104,6 +105,7 @@ func TestEnabledByDefault(t *testing.T) {
 		"suite-broken-parallel",
 		"suite-method-signature",
 		"suite-subtest-run",
+		"wrong-t",
 	}
 	if !slices.Equal(expected, checkerList) {
 		t.Fatalf("unexpected list: %#v", checkerList)
