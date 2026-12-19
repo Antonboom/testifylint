@@ -210,6 +210,10 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			dir:   "http-status-code-no-import",
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewHTTPStatusCode().Name()},
 		},
+		{
+			dir:   "useless-assert-issue326",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewUselessAssert().Name()},
+		},
 	}
 
 	for _, tt := range cases {
