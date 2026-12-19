@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -82,6 +83,9 @@ func (checker Compares) checkBinaryExpr(pass *analysis.Pass, call *CallMeta) *an
 	}
 
 	a, b := be.X, be.Y
+	if isUntypedConst(pass, a) && isUntypedConst(pass, b) {
+		return nil
+	}
 
 	_, xp := isPointer(pass, a)
 	_, yp := isPointer(pass, b)
@@ -94,12 +98,48 @@ func (checker Compares) checkBinaryExpr(pass *analysis.Pass, call *CallMeta) *an
 		}
 	}
 
+	left, ok := formatComparesOperand(pass, a)
+	if !ok {
+		return nil
+	}
+	right, ok := formatComparesOperand(pass, b)
+	if !ok {
+		return nil
+	}
+
 	return newUseFunctionDiagnostic(checker.Name(), call, proposedFn,
 		analysis.TextEdit{
 			Pos:     a.Pos(),
 			End:     b.End(),
-			NewText: formatAsCallArgs(pass, a, b),
+			NewText: []byte(left + ", " + right),
 		})
+}
+
+func formatComparesOperand(pass *analysis.Pass, operand ast.Expr) (string, bool) {
+	src := analysisutil.NodeString(pass.Fset, operand)
+	operandType := pass.TypesInfo.TypeOf(operand)
+	if nil == operandType {
+		return "", false
+	}
+
+	// Recheck without the comparison's context, which may have changed the operand's type.
+	argumentInfo := types.Info{Types: make(map[ast.Expr]types.TypeAndValue)}
+	if err := types.CheckExpr(pass.Fset, pass.Pkg, operand.Pos(), operand, &argumentInfo); err != nil {
+		return "", false
+	}
+
+	argumentType := types.Default(argumentInfo.TypeOf(operand))
+	if types.Identical(argumentType, operandType) {
+		return src, true
+	}
+
+	typeName := types.TypeString(operandType, func(pkg *types.Package) string {
+		if pkg == pass.Pkg {
+			return ""
+		}
+		return pkg.Name()
+	})
+	return typeName + "(" + src + ")", true
 }
 
 var tokenToProposedFnInsteadOfTrue = map[token.Token]string{
