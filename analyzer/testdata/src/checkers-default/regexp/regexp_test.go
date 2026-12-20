@@ -7,17 +7,76 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	req "github.com/stretchr/testify/require"
 )
+
+type (
+	myDefinedString        string
+	myStrAlias             = string
+	myRegexpAlias          = regexp.Regexp
+	myDefinedRegexpPointer *regexp.Regexp
+	testStringer           struct{}
+	myRxAlias              = *regexp.Regexp
+)
+
+func (testStringer) String() string { return "42" }
+
+func assertRegexpGeneric[T string | *regexp.Regexp](t *testing.T, rx T, str string) {
+	assert.Regexp(t, rx, str)
+	assert.NotRegexp(t, rx, str)
+	req.Regexp(t, rx, str)
+}
+
+func assertRegexpGenericWithInt[T ~int | *regexp.Regexp](t *testing.T, rx T, str string) {
+	req.Regexp(t, rx, str) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+}
+
+func assertRegexpGenericWithDefinedString[T ~string](t *testing.T, rx T, str string) {
+	assert.Regexp(t, rx, str) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+}
+
+func assertRegexpGenericInvalid[T ~int | ~[]byte](t *testing.T, rx T, str string) {
+	assert.Regexp(t, rx, str)    // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+	assert.NotRegexp(t, rx, str) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+	req.Regexp(t, rx, str)       // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+}
 
 func TestRegexpChecker(t *testing.T) {
 	var out string
+	compiledRegexp := regexp.MustCompile(`\w+`)
+	var rxPointerToAlias *myRegexpAlias = compiledRegexp
+	var rxAlias myRxAlias = compiledRegexp
 
-	// Invalid.
+	// Invalid: regexp.MustCompile usage.
 	{
 		assert.Regexp(t, regexp.MustCompile(`\[.*\] DEBUG \(.*TestNew.*\): message`), out)                                   // want "regexp: remove unnecessary regexp\\.MustCompile"
 		assert.Regexpf(t, regexp.MustCompile(`\[.*\] DEBUG \(.*TestNew.*\): message`), out, "msg with args %d %s", 42, "42") // want "regexp: remove unnecessary regexp\\.MustCompile"
 		assert.NotRegexp(t, regexp.MustCompile(`\[.*\] TRACE message`), out)                                                 // want "regexp: remove unnecessary regexp\\.MustCompile"
 		assert.NotRegexpf(t, regexp.MustCompile(`\[.*\] TRACE message`), out, "msg with args %d %s", 42, "42")               // want "regexp: remove unnecessary regexp\\.MustCompile"
+	}
+
+	// Invalid: non-string, non-*regexp.Regexp first argument.
+	{
+		assert.Regexp(t, []byte(`\w+`), out)                                                            // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.Regexpf(t, []byte(`\w+`), out, "msg with args %d %s", 42, "42")                          // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.Regexp(t, myDefinedString(out), `\w+`)                                                   // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.Regexpf(t, myDefinedString(out), `\w+`, "msg with args %d %s", 42, "42")                 // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.Regexp(t, myRegexpAlias{}, out)                                                          // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.Regexpf(t, myRegexpAlias{}, out, "msg with args %d %s", 42, "42")                        // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.Regexp(t, myDefinedRegexpPointer(compiledRegexp), out)                                   // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.Regexpf(t, myDefinedRegexpPointer(compiledRegexp), out, "msg with args %d %s", 42, "42") // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexp(t, false, out)                                                                 // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexpf(t, false, out, "msg with args %d %s", 42, "42")                               // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexp(t, 42, out)                                                                    // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexpf(t, 42, out, "msg with args %d %s", 42, "42")                                  // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexp(t, int8(42), out)                                                              // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexpf(t, int8(42), out, "msg with args %d %s", 42, "42")                            // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexp(t, uint8(42), out)                                                             // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexpf(t, uint8(42), out, "msg with args %d %s", 42, "42")                           // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexp(t, 42.0, out)                                                                  // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexpf(t, 42.0, out, "msg with args %d %s", 42, "42")                                // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexp(t, testStringer{}, out)                                                        // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+		assert.NotRegexpf(t, testStringer{}, out, "msg with args %d %s", 42, "42")                      // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
 	}
 
 	// Valid.
@@ -26,5 +85,16 @@ func TestRegexpChecker(t *testing.T) {
 		assert.Regexpf(t, `\[.*\] DEBUG \(.*TestNew.*\): message`, out, "msg with args %d %s", 42, "42")
 		assert.NotRegexp(t, `\[.*\] TRACE message`, out)
 		assert.NotRegexpf(t, `\[.*\] TRACE message`, out, "msg with args %d %s", 42, "42")
+		assert.Regexp(t, myStrAlias(`\w+`), out)
+		assert.Regexpf(t, myStrAlias(`\w+`), out, "msg with args %d %s", 42, "42")
+		assert.Regexp(t, compiledRegexp, []byte(out))
+		assert.Regexpf(t, compiledRegexp, []byte(out), "msg with args %d %s", 42, "42")
+		assert.Regexp(t, rxAlias, out)
+		assert.Regexpf(t, rxAlias, out, "msg with args %d %s", 42, "42")
+		assert.NotRegexp(t, rxPointerToAlias, out)
+		assert.NotRegexpf(t, rxPointerToAlias, out, "msg with args %d %s", 42, "42")
 	}
+
+	req.Regexp(t, 42, out)           // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
+	req.New(t).NotRegexp(false, out) // want "regexp: use string or \\*regexp\\.Regexp as the first argument"
 }

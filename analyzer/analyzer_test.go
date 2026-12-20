@@ -59,11 +59,23 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			flags: map[string]string{"enable-all": "true"},
 		},
 		{
+			dir:   "compares-issue135",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewCompares().Name()},
+		},
+		{
 			dir:   "encoded-compare-issue196",
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewEncodedCompare().Name()},
 		},
 		{
 			dir:   "encoded-compare-issue198",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewEncodedCompare().Name()},
+		},
+		{
+			dir:   "encoded-compare-issue274",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewEncodedCompare().Name()},
+		},
+		{
+			dir:   "encoded-compare-issue276",
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewEncodedCompare().Name()},
 		},
 		{
@@ -77,6 +89,10 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 		{
 			dir:   "error-is-as-issue231",
 			flags: map[string]string{"enable-all": "true"},
+		},
+		{
+			dir:   "error-is-as-issue277",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewErrorIsAs().Name()},
 		},
 		{
 			dir:   "error-nil-issue95",
@@ -130,6 +146,10 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			dir: "ginkgo",
 		},
 		{
+			dir:   "ginkgo-mock-expect",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewMockExpect().Name()},
+		},
+		{
 			dir: "go-require-http-handlers",
 			flags: map[string]string{
 				"enable": checkers.NewGoRequire().Name() + "," + // https://github.com/Antonboom/testifylint/issues/66
@@ -168,6 +188,13 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewRequireError().Name()},
 		},
 		{
+			dir: "require-error-issue287",
+			flags: map[string]string{
+				"disable-all": "true",
+				"enable":      checkers.NewRequireError().Name() + "," + checkers.NewFormatter().Name(),
+			},
+		},
+		{
 			dir:   "suite-extra-assert-call-issue176",
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewSuiteExtraAssertCall().Name()},
 		},
@@ -178,6 +205,10 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 				"enable":                       checkers.NewSuiteExtraAssertCall().Name(),
 				"suite-extra-assert-call.mode": "require",
 			},
+		},
+		{
+			dir:   "useless-assert-issue326",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewUselessAssert().Name()},
 		},
 	}
 
