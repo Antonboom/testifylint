@@ -59,6 +59,10 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			flags: map[string]string{"enable-all": "true"},
 		},
 		{
+			dir:   "compares-issue135",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewCompares().Name()},
+		},
+		{
 			dir:   "encoded-compare-issue196",
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewEncodedCompare().Name()},
 		},
@@ -201,6 +205,10 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 				"enable":                       checkers.NewSuiteExtraAssertCall().Name(),
 				"suite-extra-assert-call.mode": "require",
 			},
+		},
+		{
+			dir:   "useless-assert-issue326",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewUselessAssert().Name()},
 		},
 	}
 

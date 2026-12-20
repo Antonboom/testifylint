@@ -68,7 +68,7 @@ func (checker SuiteDontUsePkg) CheckUsingPkg(pass *analysis.Pass, call *CallMeta
 
 	msg := fmt.Sprintf("use %s.%s", newSelector, call.Fn.Name)
 	return newDiagnostic(checker.Name(), call, msg, analysis.SuggestedFix{
-		Message: fmt.Sprintf("Replace `%s` with `%s`", call.SelectorXStr, newSelector),
+		Message: fmt.Sprintf("Replace %#q with %#q", call.SelectorXStr, newSelector),
 		TextEdits: []analysis.TextEdit{
 			// Replace package function with suite method.
 			{

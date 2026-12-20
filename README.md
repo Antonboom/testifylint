@@ -51,7 +51,8 @@ $ testifylint --fix ./...
 Fixing with `golangci-lint` is currently **unavailable** due to
 [golangci/golangci-lint#1779](https://github.com/golangci/golangci-lint/issues/1779).
 
-Be aware that there may be unused imports after the fix, run `go fmt`.
+Be aware that there may be missing or unused imports after the fix. Run
+[`goimports`](https://golangci-lint.run/docs/formatters/configuration/#goimports).
 
 ## Configuring
 
@@ -106,7 +107,7 @@ https://golangci-lint.run/docs/linters/configuration/#testifylint
 | [mock-expect](#mock-expect)                         | ✅                  | 🤏      |
 | [negative-positive](#negative-positive)             | ✅                  | ✅       |
 | [nil-compare](#nil-compare)                         | ✅                  | ✅       |
-| [regexp](#regexp)                                   | ✅                  | ✅       |
+| [regexp](#regexp)                                   | ✅                  | 🤏      |
 | [require-error](#require-error)                     | ✅                  | ❌       |
 | [suite-broken-parallel](#suite-broken-parallel)     | ✅                  | ✅       |
 | [suite-dont-use-pkg](#suite-dont-use-pkg)           | ✅                  | ✅       |
@@ -985,15 +986,19 @@ The best option here is to just use `Nil` / `NotNil` (see [details](https://gith
 ❌
 assert.Regexp(t, regexp.MustCompile(`\[.*\] DEBUG \(.*TestNew.*\): message`), out)
 assert.NotRegexp(t, regexp.MustCompile(`\[.*\] TRACE message`), out)
+assert.Regexp(t, []byte(`\w+`), out)
 
 ✅
 assert.Regexp(t, `\[.*\] DEBUG \(.*TestNew.*\): message`, out)
 assert.NotRegexp(t, `\[.*\] TRACE message`, out)
+assert.Regexp(t, `\w+`, out)
 ```
 
-**Autofix**: true. <br>
+**Autofix**: partially (removes unnecessary `regexp.MustCompile`). <br>
 **Enabled by default**: true. <br>
-**Reason**: Code simplification.
+**Reason**: Code simplification when `regexp.MustCompile` is unnecessary and protection against
+unintended patterns. `testify` accepts a pattern as a `string` or `*regexp.Regexp`. For other types,
+it compiles the result of `fmt.Sprint`.
 
 ---
 
@@ -1310,10 +1315,12 @@ assert.False(t, false) // Any bool literal.
 assert.Implements(t, (*any)(nil), new(Conn))
 assert.Negative(t, 42) // Any int literal.
 assert.Nil(t, nil)
+assert.Nil(t, false) // Any non-nillable type.
 assert.NoError(t, nil)
 assert.NotEmpty(t, "value") // Any string literal.
 assert.NotImplements(t, (*any)(nil), new(Conn))
 assert.NotNil(t, nil)
+assert.NotNil(t, "value") // Any non-nillable type.
 assert.NotZero(t, 42)      // Any int literal.
 assert.NotZero(t, "value") // Any string literal.
 assert.NotZero(t, nil)

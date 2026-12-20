@@ -1,5 +1,25 @@
 # Contribution guideline
 
+## Checker principles
+
+- Prefer `testify` assertions that express the test's intent more clearly and simplify the code.
+- Focus on meaningful bugs, including assertions that silently pass, produce misleading results,
+  or make tests flaky.
+- Rely on `testify`'s runtime validation when it reliably reports invalid arguments. Add static
+  validation when a misuse can escape those checks. A broader check for meaningless assertions
+  may also detect assertions that always fail.
+- Preserve the behavior of working tests when providing autofixes, including argument types
+  and expression evaluation.
+
+## Before implementing a change
+
+Read the issue description, comments, and related issues. Use that history to understand
+why the change is needed, which cases it should cover, and which approaches have already
+been discussed.
+
+For a checker change, inspect the existing checkers that handle the same calls or expressions.
+See whether an existing checker can cover the requested behavior before adding a new one.
+
 ### 1) Install `task`
 
 ```bash
@@ -38,6 +58,10 @@ The earlier the checker is in [the registry](internal/checkers/checkers_registry
 For example, the `TimeCompare` checker takes precedence over `expected-actual`,
 because its check is more "narrow" and when you fix the warning from `TimeCompare`,
 the rest of the checkers will become irrelevant.
+
+Check whether the new rule overlaps with other checkers. When more than one checker matches
+the same expression, decide which diagnostic should take precedence and add a test that
+exercises the overlap.
 
 ```go
 var registry = checkersRegistry{
@@ -92,11 +116,31 @@ which may be important in some contexts.
 
 Also, pay attention to `internal/checkers/helpers_*.go` files. Try to reuse existing code as much as possible.
 
+Keep the checker logic as simple as the rule allows. A new helper warrants a review of
+its responsibility and the existing helpers it could reuse. Identify functions, methods,
+and types using the type information from Go's analysis pass. Use the AST to inspect
+expression structure where the rule needs it. For example, an import alias should leave
+the identity of a `testify` call unchanged.
+
+When a checker expects Go's analysis pass to provide an expression's type, a diagnostic
+for missing type information can surface unsupported expressions or gaps in the analysis.
+
 ### 8) Improve tests from p.4 if necessary
+
+Check the public signatures in [testify](https://pkg.go.dev/github.com/stretchr/testify)
+and its relevant packages (`assert`, `require`, `mock`, and others) when choosing test
+inputs. Cover calls that should produce a diagnostic, valid calls that should pass, and
+boundary values. For suggested fixes, verify the expected output in the golden file.
 
 Pay attention to `Assertion` and `NewAssertionExpander`, but keep your tests as small as possible.
 Usually 100-200 lines are enough for checker testing. You need to find balance between coverage,
 common sense, and processing of boundary conditions. See existing tests as example.
+
+If an issue-specific regression would clutter the shared checker tests, put it in a separate
+scenario under `analyzer/testdata/src/` and include the issue number in the directory name.
+See [error-is-as-issue231](analyzer/testdata/src/error-is-as-issue231) for an example.
+Register the scenario in `TestTestifyLint_NotDefaultCases` in
+[analyzer_test.go](analyzer/analyzer_test.go) with the flags needed to reproduce it.
 
 For testing checker replacements use [testdata/src/debug](./analyzer/testdata/src/debug).
 
@@ -125,6 +169,16 @@ $ task test:checker -- time-compare
 ### 10) Update `README.md`, commit the changes and submit a pull request 🔥
 
 Describe a new checker in [checkers section](./README.md#checkers).
+
+## Pull request conventions
+
+- Use `feat/<name>` for a feature and `fixes/<name>` for a bug fix. Choose a few words
+  that describe the change and join them with hyphens, as in `feat/negative-positive-len`.
+- If a summary helps the reviewer, briefly describe what changed and why. Use concrete
+  details and skip generic filler.
+- Include `Closes #<issue-number>` in the PR body, for example `Closes #231`.
+
+For manual validation before publishing a release, follow the [release checklist](RELEASE_CHECKLIST.md).
 
 # Open for contribution
 
