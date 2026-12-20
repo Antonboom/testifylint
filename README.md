@@ -94,7 +94,7 @@ https://golangci-lint.run/docs/linters/configuration/#testifylint
 | [bool-compare](#bool-compare)                       | ✅                  | ✅       |
 | [compares](#compares)                               | ✅                  | ✅       |
 | [contains](#contains)                               | ✅                  | 🤏      |
-| [elements-match](#elements-match)                   | ❌                  | ✅       |
+| [elements-match](#elements-match)                   | ❌                  | ❌       |
 | [empty](#empty)                                     | ✅                  | ✅       |
 | [encoded-compare](#encoded-compare)                 | ✅                  | ✅       |
 | [equal-values](#equal-values)                       | ✅                  | ✅       |
@@ -349,19 +349,16 @@ slices.Sort(expected)
 slices.Sort(result)
 assert.True(t, slices.Equal(expected, result))
 
-sort.Slice(expected, func(i, j int) bool { return expected[i] < expected[j] })
-sort.Slice(result, func(i, j int) bool { return result[i] < result[j] })
-for i := range result {
-    assert.Equal(t, expected[i], result[i])
-}
-
 ✅
 assert.ElementsMatch(t, expected, result)
 ```
 
-**Autofix**: true. <br>
+**Autofix**: false. <br>
 **Enabled by default**: false. <br>
 **Reason**: Code simplification.
+
+Consider `ElementsMatch` when both slices are sorted only for the comparison.
+Sorting modifies the slices in place, and `ElementsMatch` can be slower for large slices.
 
 ---
 

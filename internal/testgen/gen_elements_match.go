@@ -13,38 +13,33 @@ func (ElementsMatchTestsGenerator) Checker() checkers.Checker {
 }
 
 func (g ElementsMatchTestsGenerator) TemplateData() any {
-	checker := g.Checker().Name()
+	name := g.Checker().Name()
 
 	return struct {
-		CheckerName   CheckerName
-		AssertReport  string
-		RequireReport string
-		AssertFReport string
+		CheckerName CheckerName
+		Report      string
 	}{
-		CheckerName:   CheckerName(checker),
-		AssertReport:  QuoteReport(checker + ": use assert.ElementsMatch"),
-		RequireReport: QuoteReport(checker + ": use require.ElementsMatch"),
-		AssertFReport: QuoteReport(checker + ": use assert.ElementsMatchf"),
+		CheckerName: CheckerName(name),
+		Report:      name + ": consider %s for order-independent comparison",
 	}
 }
 
 func (ElementsMatchTestsGenerator) ErroredTemplate() Executor {
 	return template.Must(template.New("ElementsMatchTestsGenerator.ErroredTemplate").
-		Parse(elementsMatchTestTmpl))
+		Funcs(fm).Parse(elementsMatchTestTmpl))
 }
 
-func (ElementsMatchTestsGenerator) GoldenTemplate() Executor {
-	return template.Must(template.New("ElementsMatchTestsGenerator.GoldenTemplate").
-		Parse(elementsMatchGoldenTmpl))
-}
+func (ElementsMatchTestsGenerator) GoldenTemplate() Executor { return nil }
 
 const elementsMatchTestTmpl = header + `
 
 package {{ .CheckerName.AsPkgName }}
 
 import (
-	"sort"
+	"cmp"
 	"slices"
+	sl "slices"
+	"sort"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -52,192 +47,123 @@ import (
 )
 
 func {{ .CheckerName.AsTestName }}(t *testing.T) {
-	var a, b []int
+	var a, b, c []int
 
 	// Invalid.
 	{
 		slices.Sort(a)
 		slices.Sort(b)
-		assert.True(t, slices.Equal(a, b)) // want {{ $.AssertReport }}
+		assert.True(t, slices.Equal(a, b)) // want {{ QuoteReport (printf .Report "assert.ElementsMatch") }}
 
 		slices.Sort(b)
 		slices.Sort(a)
-		assert.True(t, slices.Equal(a, b)) // want {{ $.AssertReport }}
+		require.True(t, slices.Equal(a, b)) // want {{ QuoteReport (printf .Report "require.ElementsMatch") }}
 
 		slices.Sort(a)
 		slices.Sort(b)
-		require.True(t, slices.Equal(a, b)) // want {{ $.RequireReport }}
+		assert.Truef(t, slices.Equal(b, a), "elements should match %d and %d", len(a), len(b)) // want {{ QuoteReport (printf .Report "assert.ElementsMatchf") }}
 
-		slices.Sort(a)
-		slices.Sort(b)
-		assert.True(t, slices.Equal(a, b), "elements should match") // want {{ $.AssertReport }}
+		sl.Sort(a)
+		sl.Sort(b)
+		assert.True(t, sl.Equal(a, b), "elements should match") // want {{ QuoteReport (printf .Report "assert.ElementsMatch") }}
 
-		slices.Sort(a)
-		slices.Sort(b)
-		assert.Truef(t, slices.Equal(a, b), "elements should match %d and %d", len(a), len(b)) // want {{ $.AssertFReport }}
-
-		slices.Sort(a)
-		slices.Sort(b)
-		assert.True(t, slices.Equal(b, a)) // want {{ $.AssertReport }}
-
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			require.Equal(t, a[i], b[i]) // want {{ $.RequireReport }}
-		}
-
-		assert.Equal(t, len(a), len(b))
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.Equal(t, a[i], b[i]) // want {{ $.AssertReport }}
-		}
+		r := require.New(t)
+		slices.Sort[[]int](a)
+		slices.Sort[[]int, int](b)
+		r.True(slices.Equal[[]int, int](a, b)) // want {{ QuoteReport (printf .Report "r.ElementsMatch") }}
 	}
 
 	// Valid.
 	{
 		assert.ElementsMatch(t, a, b)
+		assert.True(t, slices.Equal(a, b))
 
-		// Only one sort call preceding assert.
 		slices.Sort(a)
 		assert.True(t, slices.Equal(a, b))
 
-		// Sort args don't match Equal args.
+		slices.Sort(a)
+		slices.Sort(b)
+		assert.True(t, slices.Equal(a, c))
+
+		slices.Sort(a)
+		slices.Sort(a)
+		assert.True(t, slices.Equal(a, a))
+
 		slices.Sort(a)
 		slices.Sort(b)
 		assert.True(t, slices.Equal(a, a))
 
-		// Not a slices.Equal call.
-		slices.Sort(a)
-		slices.Sort(b)
-		assert.True(t, a[0] == b[0])
-
-		// Not assert.True.
 		slices.Sort(a)
 		slices.Sort(b)
 		assert.Equal(t, a, b)
 
-		// Only one sort call preceding loop.
+		slices.Sort(a)
+		slices.Sort(b)
+		assert.True(t, a[0] == b[0])
+
+		slices.SortFunc(a, cmp.Compare[int])
+		slices.Sort(b)
+		assert.True(t, slices.Equal(a, b))
+
+		slices.Sort(a)
+		slices.Sort(b)
+		assert.True(t, slices.EqualFunc(a, b, func(a, b int) bool { return a == b }))
+
+		slices.Sort(a)
+		slices.Sort(b)
+		assert.True(t, len(a) > 0)
+		assert.True(t, slices.Equal(a, b))
+
+		// The calls can return different slices each time.
+		get := func() []int { return a }
+		slices.Sort(get())
+		slices.Sort(b)
+		assert.True(t, slices.Equal(get(), b))
+
+		// Same spelling, different functions.
+		sl := fakeSlices{}
+		sl.Sort(a)
+		sl.Sort(b)
+		assert.True(t, slices.Equal(a, b))
+
+		slices.Sort(a)
+		slices.Sort(b)
+		assert.True(t, sl.Equal(a, b))
+
+		// An element-wise comparison may have its own semantics.
+		require.Equal(t, len(a), len(b))
 		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
+		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
 		for i := range b {
 			assert.Equal(t, a[i], b[i])
-		}
-
-		// Sort args don't match loop args.
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.Equal(t, a[i], a[i])
-		}
-
-		// Not element-wise loop comparison.
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.True(t, a[i] == b[i])
-		}
-
-		// Loop body has extra statements.
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.Equal(t, a[i], b[i])
-			assert.NotZero(t, i)
 		}
 	}
 }
-`
 
-const elementsMatchGoldenTmpl = header + `
+type fakeSlices struct{}
+func (fakeSlices) Sort([]int) {}
+func (fakeSlices) Equal([]int, []int) bool { return false }
 
-package {{ .CheckerName.AsPkgName }}
-
-import (
-	"sort"
-	"slices"
-	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+type (
+	intSlice []int
+	intSliceAlias = []int
 )
 
-func {{ .CheckerName.AsTestName }}(t *testing.T) {
-	var a, b []int
+func checkNamedSlices(t *testing.T, a, b intSlice) {
+	slices.Sort(a)
+	slices.Sort(b)
+	assert.True(t, slices.Equal(a, b)) // want {{ QuoteReport (printf .Report "assert.ElementsMatch") }}
+}
 
-	// Invalid.
-	{
-		assert.ElementsMatch(t, a, b) // want {{ $.AssertReport }}
+func checkAliasedSlices(t *testing.T, a, b intSliceAlias) {
+	slices.Sort(a)
+	slices.Sort(b)
+	assert.True(t, slices.Equal(a, b)) // want {{ QuoteReport (printf .Report "assert.ElementsMatch") }}
+}
 
-		assert.ElementsMatch(t, a, b) // want {{ $.AssertReport }}
-
-		require.ElementsMatch(t, a, b) // want {{ $.RequireReport }}
-
-		assert.ElementsMatch(t, a, b, "elements should match") // want {{ $.AssertReport }}
-
-		assert.ElementsMatchf(t, a, b, "elements should match %d and %d", len(a), len(b)) // want {{ $.AssertFReport }}
-
-		assert.ElementsMatch(t, b, a) // want {{ $.AssertReport }}
-
-		require.ElementsMatch(t, a, b)
-
-		assert.Equal(t, len(a), len(b))
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.Equal(t, a[i], b[i]) // want {{ $.AssertReport }}
-		}
-	}
-
-	// Valid.
-	{
-		assert.ElementsMatch(t, a, b)
-
-		// Only one sort call preceding assert.
-		slices.Sort(a)
-		assert.True(t, slices.Equal(a, b))
-
-		// Sort args don't match Equal args.
-		slices.Sort(a)
-		slices.Sort(b)
-		assert.True(t, slices.Equal(a, a))
-
-		// Not a slices.Equal call.
-		slices.Sort(a)
-		slices.Sort(b)
-		assert.True(t, a[0] == b[0])
-
-		// Not assert.True.
-		slices.Sort(a)
-		slices.Sort(b)
-		assert.Equal(t, a, b)
-
-		// Only one sort call preceding loop.
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		for i := range b {
-			assert.Equal(t, a[i], b[i])
-		}
-
-		// Sort args don't match loop args.
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.Equal(t, a[i], a[i])
-		}
-
-		// Not element-wise loop comparison.
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.True(t, a[i] == b[i])
-		}
-
-		// Loop body has extra statements.
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.Equal(t, a[i], b[i])
-			assert.NotZero(t, i)
-		}
-	}
+func checkGenericSlices[S ~[]E, E cmp.Ordered](t *testing.T, a, b S) {
+	slices.Sort(a)
+	slices.Sort(b)
+	assert.True(t, slices.Equal(a, b)) // want {{ QuoteReport (printf .Report "assert.ElementsMatch") }}
 }
 `

@@ -3,7 +3,9 @@
 package elementsmatch
 
 import (
+	"cmp"
 	"slices"
+	sl "slices"
 	"sort"
 	"testing"
 
@@ -12,97 +14,123 @@ import (
 )
 
 func TestElementsMatchChecker(t *testing.T) {
-	var a, b []int
+	var a, b, c []int
 
 	// Invalid.
 	{
 		slices.Sort(a)
 		slices.Sort(b)
-		assert.True(t, slices.Equal(a, b)) // want "elements-match: use assert\\.ElementsMatch"
+		assert.True(t, slices.Equal(a, b)) // want "elements-match: consider assert\\.ElementsMatch for order-independent comparison"
 
 		slices.Sort(b)
 		slices.Sort(a)
-		assert.True(t, slices.Equal(a, b)) // want "elements-match: use assert\\.ElementsMatch"
+		require.True(t, slices.Equal(a, b)) // want "elements-match: consider require\\.ElementsMatch for order-independent comparison"
 
 		slices.Sort(a)
 		slices.Sort(b)
-		require.True(t, slices.Equal(a, b)) // want "elements-match: use require\\.ElementsMatch"
+		assert.Truef(t, slices.Equal(b, a), "elements should match %d and %d", len(a), len(b)) // want "elements-match: consider assert\\.ElementsMatchf for order-independent comparison"
 
-		slices.Sort(a)
-		slices.Sort(b)
-		assert.True(t, slices.Equal(a, b), "elements should match") // want "elements-match: use assert\\.ElementsMatch"
+		sl.Sort(a)
+		sl.Sort(b)
+		assert.True(t, sl.Equal(a, b), "elements should match") // want "elements-match: consider assert\\.ElementsMatch for order-independent comparison"
 
-		slices.Sort(a)
-		slices.Sort(b)
-		assert.Truef(t, slices.Equal(a, b), "elements should match %d and %d", len(a), len(b)) // want "elements-match: use assert\\.ElementsMatchf"
-
-		slices.Sort(a)
-		slices.Sort(b)
-		assert.True(t, slices.Equal(b, a)) // want "elements-match: use assert\\.ElementsMatch"
-
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			require.Equal(t, a[i], b[i]) // want "elements-match: use require\\.ElementsMatch"
-		}
-
-		assert.Equal(t, len(a), len(b))
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.Equal(t, a[i], b[i]) // want "elements-match: use assert\\.ElementsMatch"
-		}
+		r := require.New(t)
+		slices.Sort[[]int](a)
+		slices.Sort[[]int, int](b)
+		r.True(slices.Equal[[]int, int](a, b)) // want "elements-match: consider r\\.ElementsMatch for order-independent comparison"
 	}
 
 	// Valid.
 	{
 		assert.ElementsMatch(t, a, b)
+		assert.True(t, slices.Equal(a, b))
 
-		// Only one sort call preceding assert.
 		slices.Sort(a)
 		assert.True(t, slices.Equal(a, b))
 
-		// Sort args don't match Equal args.
+		slices.Sort(a)
+		slices.Sort(b)
+		assert.True(t, slices.Equal(a, c))
+
+		slices.Sort(a)
+		slices.Sort(a)
+		assert.True(t, slices.Equal(a, a))
+
 		slices.Sort(a)
 		slices.Sort(b)
 		assert.True(t, slices.Equal(a, a))
 
-		// Not a slices.Equal call.
-		slices.Sort(a)
-		slices.Sort(b)
-		assert.True(t, a[0] == b[0])
-
-		// Not assert.True.
 		slices.Sort(a)
 		slices.Sort(b)
 		assert.Equal(t, a, b)
 
-		// Only one sort call preceding loop.
+		slices.Sort(a)
+		slices.Sort(b)
+		assert.True(t, a[0] == b[0])
+
+		slices.SortFunc(a, cmp.Compare[int])
+		slices.Sort(b)
+		assert.True(t, slices.Equal(a, b))
+
+		slices.Sort(a)
+		slices.Sort(b)
+		assert.True(t, slices.EqualFunc(a, b, func(a, b int) bool { return a == b }))
+
+		slices.Sort(a)
+		slices.Sort(b)
+		assert.True(t, len(a) > 0)
+		assert.True(t, slices.Equal(a, b))
+
+		// The calls can return different slices each time.
+		get := func() []int { return a }
+		slices.Sort(get())
+		slices.Sort(b)
+		assert.True(t, slices.Equal(get(), b))
+
+		// Same spelling, different functions.
+		sl := fakeSlices{}
+		sl.Sort(a)
+		sl.Sort(b)
+		assert.True(t, slices.Equal(a, b))
+
+		slices.Sort(a)
+		slices.Sort(b)
+		assert.True(t, sl.Equal(a, b))
+
+		// An element-wise comparison may have its own semantics.
+		require.Equal(t, len(a), len(b))
 		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
+		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
 		for i := range b {
 			assert.Equal(t, a[i], b[i])
-		}
-
-		// Sort args don't match loop args.
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.Equal(t, a[i], a[i])
-		}
-
-		// Not element-wise loop comparison.
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.True(t, a[i] == b[i])
-		}
-
-		// Loop body has extra statements.
-		sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
-		sort.Slice(b, func(i, j int) bool { return b[i] < b[j] })
-		for i := range b {
-			assert.Equal(t, a[i], b[i])
-			assert.NotZero(t, i)
 		}
 	}
+}
+
+type fakeSlices struct{}
+
+func (fakeSlices) Sort([]int)              {}
+func (fakeSlices) Equal([]int, []int) bool { return false }
+
+type (
+	intSlice      []int
+	intSliceAlias = []int
+)
+
+func checkNamedSlices(t *testing.T, a, b intSlice) {
+	slices.Sort(a)
+	slices.Sort(b)
+	assert.True(t, slices.Equal(a, b)) // want "elements-match: consider assert\\.ElementsMatch for order-independent comparison"
+}
+
+func checkAliasedSlices(t *testing.T, a, b intSliceAlias) {
+	slices.Sort(a)
+	slices.Sort(b)
+	assert.True(t, slices.Equal(a, b)) // want "elements-match: consider assert\\.ElementsMatch for order-independent comparison"
+}
+
+func checkGenericSlices[S ~[]E, E cmp.Ordered](t *testing.T, a, b S) {
+	slices.Sort(a)
+	slices.Sort(b)
+	assert.True(t, slices.Equal(a, b)) // want "elements-match: consider assert\\.ElementsMatch for order-independent comparison"
 }
