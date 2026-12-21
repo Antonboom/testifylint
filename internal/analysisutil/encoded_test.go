@@ -78,3 +78,38 @@ func TestIsJSONObjectOrArray(t *testing.T) {
 		})
 	}
 }
+
+func TestIsMultiDocumentYAML(t *testing.T) {
+	cases := []struct {
+		name     string
+		in       string
+		expected bool
+	}{
+		{"empty", "\n# comment\n", false},
+		{"bare document", "a: 1\n", false},
+		{"explicit document", "---\na: 1\n", false},
+		{"explicit empty document", "---\n# comment\n", false},
+		{"leading comments and directives", "# comment\n%YAML 1.1\n---\na: 1\n", false},
+		{"document end", "a: 1\n...\n# comment\n", false},
+		{"indented marker", "a: |\n  ---\n  text\n", false},
+		{"plain scalar", "---hello\n---world\n", false},
+		{"quoted marker", "a: '---'\n", false},
+		{"bare and explicit documents", "a: 1\n---\na: 2\n", true},
+		{"two explicit documents", "---\na: 1\n---\na: 2\n", true},
+		{"inline content and comments", "--- # comment\na: 1\n--- b\n", true},
+		{"empty second document", "a: 1\n---", true},
+		{"two empty documents", "---\n---\n", true},
+		{"document end and directives", "a: 1\n...\n%YAML 1.1\n---\na: 2\n", true},
+		{"CRLF", "a: 1\r\n---\r\na: 2", true},
+		{"CR", "a: 1\r---\ra: 2", true},
+		{"BOM and one document", "\uFEFF---\na: 1\n", false},
+		{"BOM and two documents", "\uFEFF---\na: 1\n---\na: 2\n", true},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := analysisutil.IsMultiDocumentYAML(tt.in); got != tt.expected {
+				t.Fatalf("IsMultiDocumentYAML(%q) = %t, want %t", tt.in, got, tt.expected)
+			}
+		})
+	}
+}

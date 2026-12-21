@@ -2,6 +2,7 @@ package checkers
 
 import (
 	"go/ast"
+	"go/constant"
 	"regexp"
 	"slices"
 
@@ -40,6 +41,11 @@ func isJSONStyleExpr(pass *analysis.Pass, e ast.Expr) bool {
 func isYAMLStyleExpr(pass *analysis.Pass, e ast.Expr) bool {
 	id, ok := e.(*ast.Ident)
 	return ok && (hasBytesType(pass, e) || hasStringType(pass, e)) && hasWordAfterPattern(id.Name, yamlWordRe)
+}
+
+func isMultiDocumentYAMLConstant(pass *analysis.Pass, e ast.Expr) bool {
+	v := pass.TypesInfo.Types[e].Value
+	return v != nil && v.Kind() == constant.String && analysisutil.IsMultiDocumentYAML(constant.StringVal(v))
 }
 
 func hasWordAfterPattern(s string, re *regexp.Regexp) bool {

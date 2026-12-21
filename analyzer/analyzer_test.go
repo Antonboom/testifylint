@@ -71,6 +71,10 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewEncodedCompare().Name()},
 		},
 		{
+			dir:   "encoded-compare-issue265",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewEncodedCompare().Name()},
+		},
+		{
 			dir:   "encoded-compare-issue274",
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewEncodedCompare().Name()},
 		},
