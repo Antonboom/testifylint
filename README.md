@@ -601,7 +601,7 @@ assert.InEpsilon(t, 42.42, result, 0.0001) // Or assert.InDelta
 **Enabled by default**: false. <br>
 **Reason**: Protection from [floating-point rounding issues](https://floating-point-gui.de/errors/comparison/).
 
-#### Historical reference of float-compare
+#### Historical reference of float-compare (why checker is not enabled by default)
 
 <details>
 
@@ -619,7 +619,7 @@ assert.InDelta(t, 0.3, x+y, 1e-12) // PASS
 
 The order of operations and compiler optimizations can also affect the result. For example, Go permits fused
 floating-point operations that may produce different results from separately rounded operations.
-See the [Go specification](https://go.dev/ref/spec#Floating-point_operators).
+See the [Go specification](https://go.dev/ref/spec#Floating_point_operators).
 
 This motivated the introduction of `float-compare`. Experience with the checker on real projects revealed several limitations.
 
@@ -652,6 +652,9 @@ assert.InDelta(t, 0.0, value, 0)
 ```
 
 Exact comparisons can therefore be expressed through several valid `testify` APIs.
+
+Also, as noted in [#211](https://github.com/Antonboom/testifylint/issues/211#issuecomment-2571689172), `Equal` can also make
+an exact comparison easier to read and provide a clearer failure message than `InDelta` or `InEpsilon` with zero tolerance.
 
 **2) Approximate comparison assertions have their own semantics and limitations.**
 
