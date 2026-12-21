@@ -24,27 +24,19 @@ func IsMultiDocumentYAML(s string) bool {
 	seenDocument := false
 	for line := range strings.SplitSeq(strings.ReplaceAll(s, "\r", "\n"), "\n") {
 		line = strings.TrimPrefix(line, "\uFEFF")
-		if isYAMLDocumentMarker(line, "---") {
-			if seenDocument {
-				return true
-			}
-			seenDocument = true
-			continue
-		}
-
-		// A bare document begins with content, not comments or directives.
 		if !seenDocument {
+			// The first document begins with content or an explicit start marker.
 			content := strings.TrimSpace(line)
-			if content != "" && !strings.HasPrefix(content, "#") &&
-				!strings.HasPrefix(line, "%") && !isYAMLDocumentMarker(line, "...") {
-				seenDocument = true
-			}
+			seenDocument = content != "" && !strings.HasPrefix(content, "#") &&
+				!strings.HasPrefix(line, "%") && !isYAMLDocumentMarker(line, "...")
+		} else if isYAMLDocumentMarker(line, "---") {
+			return true
 		}
 	}
 	return false
 }
 
 func isYAMLDocumentMarker(line, marker string) bool {
-	return strings.HasPrefix(line, marker) &&
-		(len(line) == len(marker) || line[len(marker)] == ' ' || line[len(marker)] == '\t')
+	rest, ok := strings.CutPrefix(line, marker)
+	return ok && (rest == "" || rest[0] == ' ' || rest[0] == '\t')
 }
