@@ -79,7 +79,6 @@ func TestEnabledByDefault(t *testing.T) {
 	expected := []string{
 		"zero",
 		"time-compare",
-		"float-compare",
 		"bool-compare",
 		"empty",
 		"negative-positive",
@@ -169,6 +168,9 @@ func TestIsKnown(t *testing.T) {
 
 func TestIsEnabledByDefault(t *testing.T) {
 	if !checkers.IsEnabledByDefault(checkers.NewBoolCompare().Name()) {
+		t.FailNow()
+	}
+	if checkers.IsEnabledByDefault(checkers.NewFloatCompare().Name()) {
 		t.FailNow()
 	}
 	if checkers.IsEnabledByDefault(checkers.NewSuiteTHelper().Name()) {

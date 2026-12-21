@@ -18,7 +18,6 @@ func Test_newCheckers(t *testing.T) {
 	enabledByDefaultRegularCheckers := []checkers.RegularChecker{
 		checkers.NewZero(),
 		checkers.NewTimeCompare(),
-		checkers.NewFloatCompare(),
 		checkers.NewBoolCompare(),
 		checkers.NewEmpty(),
 		checkers.NewNegativePositive(),
@@ -138,13 +137,14 @@ func Test_newCheckers(t *testing.T) {
 			}),
 		},
 		{
-			name: "enable one checker in addition to enabled by default checkers",
+			name: "enable two checkers in addition to enabled by default checkers",
 			cfg: config.Config{
 				EnabledCheckers: config.KnownCheckersValue{
+					checkers.NewFloatCompare().Name(),
 					checkers.NewSuiteTHelper().Name(),
 				},
 			},
-			expRegular:  replace(enabledByDefaultRegularCheckers, formatterWithoutEnabledOptions),
+			expRegular:  replace(allRegularCheckers, formatterWithoutEnabledOptions),
 			expAdvanced: allAdvancedCheckers,
 		},
 		{

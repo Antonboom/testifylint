@@ -100,7 +100,7 @@ https://golangci-lint.run/docs/linters/configuration/#testifylint
 | [error-is-as](#error-is-as)                         | ✅                  | 🤏      |
 | [error-nil](#error-nil)                             | ✅                  | ✅       |
 | [expected-actual](#expected-actual)                 | ✅                  | ✅       |
-| [float-compare](#float-compare)                     | ✅                  | ❌       |
+| [float-compare](#float-compare)                     | ❌                  | ❌       |
 | [formatter](#formatter)                             | ✅                  | 🤏      |
 | [go-require](#go-require)                           | ✅                  | ❌       |
 | [len](#len)                                         | ✅                  | ✅       |
@@ -598,10 +598,124 @@ assert.InEpsilon(t, 42.42, result, 0.0001) // Or assert.InDelta
 ```
 
 **Autofix**: false. <br>
-**Enabled by default**: true. <br>
-**Reason**: Do not forget about [floating point rounding issues](https://floating-point-gui.de/errors/comparison/).
+**Enabled by default**: false. <br>
+**Reason**: Protection from [floating-point rounding issues](https://floating-point-gui.de/errors/comparison/).
 
-This checker is similar to the [floatcompare](https://github.com/golangci/golangci-lint/pull/2608) linter.
+#### Historical reference of float-compare (why checker is not enabled by default)
+
+<details>
+
+<summary>Click to expand...</summary>
+
+<br>
+Floating-point arithmetic is subject to rounding errors, and equivalent mathematical expressions may produce different results.
+
+```go
+x, y := 0.1, 0.2
+
+assert.Equal(t, 0.3, x+y)          // FAIL
+assert.InDelta(t, 0.3, x+y, 1e-12) // PASS
+```
+
+The order of operations and compiler optimizations can also affect the result. For example, Go permits fused
+floating-point operations that may produce different results from separately rounded operations.
+See the [Go specification](https://go.dev/ref/spec#Floating_point_operators).
+
+This motivated the introduction of `float-compare`. Experience with the checker on real projects revealed several limitations.
+
+**1) Exact floating-point comparisons can be intentional.**
+
+Floating-point types are sometimes used to represent counters, configuration values, or values expected to survive
+serialization without changes.
+
+Consider the following change from [Argo CD](https://github.com/argoproj/argo-cd/pull/18721):
+
+```diff
+-assert.Equal(t, float64(1), retryCount)
++assert.InEpsilon(t, float64(1), retryCount, 0.0001)
+```
+
+The original assertion checks that exactly one retry occurred. Introducing a tolerance makes the assertion accept values
+such as `1.00005`, potentially weakening the test.
+
+A similar situation arose in [Prometheus](https://github.com/prometheus/prometheus/pull/14334).
+
+The ambiguity of exact comparisons, especially with zero, was discussed in
+[#24](https://github.com/Antonboom/testifylint/issues/24) and [#151](https://github.com/Antonboom/testifylint/discussions/151).
+
+For a `float64` variable, the following assertions express the same exact comparison:
+
+```go
+assert.Equal(t, 0.0, value)
+assert.Zero(t, value)
+assert.InDelta(t, 0.0, value, 0)
+```
+
+Exact comparisons can therefore be expressed through several valid `testify` APIs.
+
+Also, as noted in [#211](https://github.com/Antonboom/testifylint/issues/211#issuecomment-2571689172), `Equal` can also make
+an exact comparison easier to read and provide a clearer failure message than `InDelta` or `InEpsilon` with zero tolerance.
+
+**2) Approximate comparison assertions have their own semantics and limitations.**
+
+`Equal` uses `reflect.DeepEqual`, while `InDelta` and `InEpsilon` convert their arguments to `float64` and compare
+absolute or relative errors, respectively.
+
+The following table illustrates how differently these assertions behave in `testify` v1.11.1.
+
+| Arguments | `Equal` | `InDelta` with 0 | `InEpsilon` with 0 |
+|-----------|---------|------------------|--------------------|
+| `1.5`, `1.5` | ✅ | ✅ | ✅ |
+| `0.0`, `0.0` | ✅ | ✅ | ❌ |
+| `NaN`, `NaN` | ❌ | ✅ | ✅ |
+| `+Inf`, `+Inf` | ✅ | ✅ | ❌ |
+| `float32(1.5)`, `float64(1.5)` | ❌ | ✅ | ✅ |
+| Equal values of a defined type with underlying type `float64` | ✅ | ❌ | ❌ |
+| `int64(9007199254740992)`, `int64(9007199254740993)` | ❌ | ✅ | ✅ |
+
+In the last example, conversion to `float64` loses the distinction between two different integers.
+
+The limitations of named numeric types were discussed in [testifylint#150](https://github.com/Antonboom/testifylint/issues/150)
+and [testify#1492](https://github.com/stretchr/testify/issues/1492).
+
+Further discussions about floating-point comparisons can be found in
+[testify#1576](https://github.com/stretchr/testify/issues/1576) (different floating-point types),
+[testify#257](https://github.com/stretchr/testify/issues/257) (relative error and zero), and
+[testify#1662](https://github.com/stretchr/testify/issues/1662) (infinity).
+
+These differences also explain why zero tolerance in `InDelta` or `InEpsilon`, discussed in
+[#211](https://github.com/Antonboom/testifylint/issues/211), can be an intentional choice.
+
+**3) Experience with similar linters.**
+
+The problem of distinguishing fragile comparisons from intentional exact comparisons has also been encountered by other Go linters.
+
+An attempt to add [floatcompare](https://github.com/golangci/golangci-lint/pull/2608) to golangci-lint raised concerns
+about false positives.
+
+The authors of `go-critic` encountered numerous questionable diagnostics while analyzing the Go standard library
+([go-critic#511](https://github.com/go-critic/go-critic/issues/511)). The rule was subsequently narrowed to comparisons
+involving arithmetic expressions ([go-critic#561](https://github.com/go-critic/go-critic/pull/561)) and moved to
+[checkers-contrib](https://github.com/go-critic/checkers-contrib/blob/master/floatCompare_checker.go), where it is classified
+as experimental.
+
+Other tools also recognize approximate comparison as a matter of application-specific requirements. For example, Rust's
+[Clippy](https://rust-lang.github.io/rust-clippy/master/index.html#float_cmp) classifies its floating-point comparison rule
+as pedantic, while [go-cmp](https://pkg.go.dev/github.com/google/go-cmp/cmp/cmpopts#EquateApprox) provides approximate equality
+as an explicit comparison option.
+
+**Conclusion.**
+
+The `float-compare` checker helps detect potentially fragile tests involving floating-point computations. Its usefulness
+depends on the numerical requirements of the project, so it is disabled by default.
+
+Both the appropriate comparison method and the acceptable tolerance depend on the intent of the test. Automatically
+introducing a tolerance can weaken existing assertions, and replacing zero-tolerance assertions with `Equal` can change
+their semantics.
+
+For these reasons, the checker has no autofix.
+
+</details>
 
 ---
 
