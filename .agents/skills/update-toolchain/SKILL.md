@@ -32,9 +32,10 @@ compatible versions if an upgrade exceeds either bound.
 1. Keep the root `go.mod` minimum Go version unless project code uses a language feature
    or standard-library API that requires a newer release. Raise `go` to the earliest
    version that provides the required feature.
-2. Match `toolchain` in `go.mod` and `GO_VERSION` in `.github/workflows/ci.yml` and
-   `.github/workflows/release.yml` to the verified local Go version, including the patch.
-   In the CI workflow, set `GOLANGCI_LINT_VERSION` to the full installed release tag.
+2. Set `toolchain` in `go.mod` to the verified local Go version, including the patch.
+   In `.github/workflows/ci.yml` and `.github/workflows/release.yml`, set `GO_VERSION`
+   to the corresponding minor series using a caret range (e.g. `^1.27`). In the CI
+   workflow, set `GOLANGCI_LINT_VERSION` to the full installed release tag.
 3. For an update that includes dependencies, run this from the repository root, replacing
    `MIN_GO_VERSION` with the minimum from `go.mod` and `TOOLCHAIN_VERSION` with the verified
    local Go version. Use version numbers without a `go` prefix for both substitutions.
