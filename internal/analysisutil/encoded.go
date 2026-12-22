@@ -19,10 +19,15 @@ func IsJSONObjectOrArray(s string) bool {
 }
 
 // IsMultiDocumentYAML reports whether a YAML stream contains a second explicitly marked document.
+// It checks document markers directly to avoid adding a YAML parser dependency.
 // See https://yaml.org/spec/1.2.2/#912-document-markers.
 func IsMultiDocumentYAML(s string) bool {
+	if !strings.Contains(s, "---") {
+		return false
+	}
+
 	seenDocument := false
-	for line := range strings.SplitSeq(strings.ReplaceAll(s, "\r", "\n"), "\n") {
+	for line := range strings.FieldsFuncSeq(s, func(r rune) bool { return r == '\r' || r == '\n' }) {
 		line = strings.TrimPrefix(line, "\uFEFF")
 		if !seenDocument {
 			// The first document begins with content or an explicit start marker.

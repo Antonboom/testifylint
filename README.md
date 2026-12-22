@@ -435,7 +435,7 @@ needed.
 `YAMLEq` [compares only the first document of each YAML string](https://github.com/stretchr/testify/pull/1791).
 The checker warns about statically known multi-document YAML in `YAMLEq`, e.g.
 `assert.YAMLEq(t, "a: 1\n---\nb: 2", actual)`, and skips the suggestion to use `YAMLEq` for such inputs.
-It recognizes string literals and constant expressions.
+It looks for explicit YAML document markers in string literals and constant expressions.
 
 ---
 

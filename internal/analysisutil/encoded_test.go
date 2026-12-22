@@ -89,9 +89,11 @@ func TestIsMultiDocumentYAML(t *testing.T) {
 		{"bare document", "a: 1\n", false},
 		{"explicit document", "---\na: 1\n", false},
 		{"explicit empty document", "---\n# comment\n", false},
+		{"leading comment", "# comment\n---\na: 1\n", false},
 		{"leading comments and directives", "# comment\n%YAML 1.1\n---\na: 1\n", false},
 		{"document end", "a: 1\n...\n# comment\n", false},
-		{"indented marker", "a: |\n  ---\n  text\n", false},
+		{"literal block scalar", "a: |\n  line 1\n  ---\n  line 3\n", false},
+		{"folded block scalar", "a: >\n  line 1\n  ---\n  line 3\n", false},
 		{"plain scalar", "---hello\n---world\n", false},
 		{"quoted marker", "a: '---'\n", false},
 		{"bare and explicit documents", "a: 1\n---\na: 2\n", true},
@@ -104,6 +106,7 @@ func TestIsMultiDocumentYAML(t *testing.T) {
 		{"CR", "a: 1\r---\ra: 2", true},
 		{"BOM and one document", "\uFEFF---\na: 1\n", false},
 		{"BOM and two documents", "\uFEFF---\na: 1\n---\na: 2\n", true},
+		{"BOM before second document", "a: 1\n...\n\uFEFF---\na: 2\n", true},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
