@@ -210,6 +210,10 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			dir:   "useless-assert-issue326",
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewUselessAssert().Name()},
 		},
+		{
+			dir:   "wrong-t-issue197",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewWrongT().Name()},
+		},
 	}
 
 	for _, tt := range cases {

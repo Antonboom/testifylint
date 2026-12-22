@@ -116,8 +116,8 @@ func NewCallMeta(pass *analysis.Pass, ce *ast.CallExpr) *CallMeta {
 	}
 
 	args := ce.Args
-	if obj == nil { // NOT(a.telyshev): Remove `t` from pkg-level assertions, if exists.
-		args = trimTArg(pass, args)
+	if obj == nil && len(args) != 0 && hasTestifyTestingTFirstParam(sig) {
+		args = args[1:]
 	}
 
 	return &CallMeta{
@@ -137,15 +137,4 @@ func NewCallMeta(pass *analysis.Pass, ce *ast.CallExpr) *CallMeta {
 		Args:    args,
 		ArgsRaw: ce.Args,
 	}
-}
-
-func trimTArg(pass *analysis.Pass, args []ast.Expr) []ast.Expr {
-	if len(args) == 0 {
-		return args
-	}
-
-	if implementsTestingT(pass, args[0]) {
-		return args[1:]
-	}
-	return args
 }
