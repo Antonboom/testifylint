@@ -85,6 +85,11 @@ func checkGenericCleanup[T testing.TB](t T) {
 	})
 }
 
+func checkIndirectCleanup(t *testing.T) {
+	cleanup := func() { req.NoError(t, nil) }
+	t.Cleanup(cleanup)
+}
+
 type immediateCleanup struct { *testing.T }
 
 func (t immediateCleanup) Cleanup(f func()) { f() }
@@ -159,5 +164,11 @@ type wrongSignatureSuite struct { suite.Suite }
 
 func (s *wrongSignatureSuite) TearDownTest(err error) {
 	s.Require().NoError(err)
+}
+
+type genericSuite[T any] struct { suite.Suite }
+
+func (s *genericSuite[T]) TearDownTest() {
+	s.Require().NoError(nil) // want {{ $.Report }}
 }
 `

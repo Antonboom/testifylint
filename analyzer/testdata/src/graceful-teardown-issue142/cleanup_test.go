@@ -21,6 +21,7 @@ func (s *cleanupSuite) TestCleanup() {
 			s.NoError(err)
 			s.T().Log("cleanup")
 			s.Require().NoError(err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+			s.FailNow("cleanup failed") // want "graceful-teardown: do not use fatal assertions in cleanup code"
 		})
 		s.registerCleanup()
 	})

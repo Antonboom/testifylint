@@ -192,7 +192,6 @@ For manual validation before publishing a release, follow the [release checklist
 - [error-compare](#error-compare)
 - [go-require](#go-require)
 - [float-compare](#float-compare)
-- [http-const](#http-const)
 - [http-sugar](#http-sugar)
 - [require-len](#require-len)
 - [suite-test-name](#suite-test-name)
