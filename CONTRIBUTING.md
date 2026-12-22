@@ -10,6 +10,12 @@
   may also detect assertions that always fail.
 - Preserve the behavior of working tests when providing autofixes, including argument types
   and expression evaluation.
+- When reviewing an issue or pull request, consider whether the proposed check
+  overlaps with existing rules in established Go linters and linter suites
+  (e.g. golangci-lint, revive, go-critic). Such overlap should prompt a discussion
+  about whether the check belongs in testifylint, whether it addresses a
+  `testify`-specific use case, and whether extending an existing linter
+  would be a better fit.
 
 ## Before implementing a change
 
@@ -318,24 +324,6 @@ And similar idea for `assert.InEpsilonSlice` / `assert.InDeltaSlice`.
 **Autofix**: false. <br>
 **Enabled by default**: true. <br>
 **Reason**: Work with floating properly.
-
----
-
-### http-const
-
-```go
-❌   assert.HTTPStatusCode(t, handler, "GET", "/index", nil, 200)
-     assert.HTTPBodyContains(t, handler, "GET", "/index", nil, "counter")
-     // etc.
-
-✅   assert.HTTPStatusCode(t, handler, http.MethodGet, "/index", nil, http.StatusOK)
-     assert.HTTPBodyContains(t, handler, http.MethodGet, "/index", nil, "counter")
-```
-
-**Autofix**: true. <br>
-**Enabled by default**: true. <br>
-**Reason**: Is similar to the [usestdlibvars](https://golangci-lint.run/usage/linters/#usestdlibvars) linter. <br>
-**Related issues**: [#141](https://github.com/Antonboom/testifylint/issues/141)
 
 ---
 
