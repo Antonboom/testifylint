@@ -1,6 +1,6 @@
 ---
 name: update-toolchain
-description: Update Go and golangci-lint for testifylint, synchronize workflow and go.mod versions, and verify the upgrade with Task and a CLI smoke test.
+description: Update Go and golangci-lint for testifylint, synchronize workflow and go.mod versions, review code for simplifications, and verify the upgrade with Task and a CLI smoke test.
 ---
 
 # Update the Go toolchain
@@ -52,15 +52,23 @@ compatible versions if an upgrade exceeds either bound.
    For a toolchain-only update, keep dependency changes limited to those the upgrade requires.
    The test module under `analyzer/testdata/src` is outside the scope of this skill.
    It is updated through a separate process (TBD).
-4. Run `task` from the repository root. It tidies modules, formats Go files, runs the linter
+4. Whenever the Go version is raised, review the project source for simplifications made
+   possible by new language features, standard-library APIs, and changes in
+   `golang.org/x/tools`. Read the relevant [Go release notes](https://go.dev/doc/devel/release)
+   and use `go fix -diff ./...` as an additional source of suggestions. Review the
+   code manually as well. Apply changes that genuinely simplify the implementation
+   while preserving behavior and the minimum Go version. Verify any behavior-sensitive
+   changes with regression tests and summarize the findings, including useful
+   opportunities that were deferred.
+5. Run `task` from the repository root. It tidies modules, formats Go files, runs the linter
    with fixes, regenerates analyzer fixtures as needed, and runs tests. Inspect the diff,
    address diagnostics caused by the upgrade, and rerun `task` after fixes. Report the
    resulting Go and linter versions, any change to the minimum Go version, and the checks run.
-5. Run `go run . ./testdata/smoke` from the repository root, even for Go patch updates.
+6. Run `go run . ./testdata/smoke` from the repository root, even for Go patch updates.
    The CLI must exit successfully without diagnostics. This mirrors the `go_install` check
    in CI and verifies that `golang.org/x/tools` can load imports with the selected Go
    toolchain. Running `-h` and analyzer tests alone does not exercise this code path.
    If the check fails, resolve the incompatibility and rerun both `task` and the smoke test.
-6. Commit all changes from the upgrade together in one commit. Include the exact Go
+7. Commit all changes from the upgrade together in one commit. Include the exact Go
    and golangci-lint versions, including patches, in the commit subject. Use the format
    `Update Go to X.Y.Z and golangci-lint to vA.B.C`.
