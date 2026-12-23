@@ -68,15 +68,13 @@ func (checker *GoRequire) SetIgnoreHTTPHandlers(v bool) *GoRequire {
 // Also, because of this, we have to pre-collect a list of test function declarations (testsDecls).
 func (checker GoRequire) Check(pass *analysis.Pass, insp *inspector.Inspector) (diagnostics []analysis.Diagnostic) {
 	testsDecls := make(funcDeclarations)
-	insp.Preorder([]ast.Node{(*ast.FuncDecl)(nil)}, func(node ast.Node) {
-		fd := node.(*ast.FuncDecl)
-
+	for fd := range inspector.All[*ast.FuncDecl](insp) {
 		if isTestingFuncOrMethod(pass, fd) {
 			if tf, ok := pass.TypesInfo.ObjectOf(fd.Name).(*types.Func); ok {
 				testsDecls[tf] = fd
 			}
 		}
-	})
+	}
 
 	var inGoroutineRunningTestFunc stack[bool]
 	processedFuncs := make(map[*ast.FuncDecl]goRequireVerdict)
@@ -196,20 +194,13 @@ func (checker GoRequire) Check(pass *analysis.Pass, insp *inspector.Inspector) (
 }
 
 func (checker GoRequire) checkHTTPHandlers(pass *analysis.Pass, insp *inspector.Inspector) (diagnostics []analysis.Diagnostic) {
-	insp.WithStack([]ast.Node{(*ast.CallExpr)(nil)}, func(node ast.Node, push bool, stack []ast.Node) bool {
-		if !push {
-			return false
-		}
-		if len(stack) < 3 {
-			return true
-		}
-
-		fID := findSurroundingFunc(pass, stack)
+	insp.Root().Inspect([]ast.Node{(*ast.CallExpr)(nil)}, func(cursor inspector.Cursor) bool {
+		fID := findSurroundingFunc(pass, cursor)
 		if fID == nil || !fID.meta.isHTTPHandler {
 			return true
 		}
 
-		testifyCall := NewCallMeta(pass, node.(*ast.CallExpr))
+		testifyCall := NewCallMeta(pass, cursor.Node().(*ast.CallExpr))
 		if testifyCall == nil {
 			return true
 		}

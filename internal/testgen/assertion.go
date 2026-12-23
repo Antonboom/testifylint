@@ -1,6 +1,9 @@
 package main
 
-import "sort"
+import (
+	"cmp"
+	"slices"
+)
 
 // Assertion is a generic view of testify assertion.
 // Designed to be expanded (by AssertionExpander) to multiple lines of assertions.
@@ -99,11 +102,7 @@ var allAssertions = []Assertion{
 }
 
 func sortAssertions(assertions []Assertion) {
-	sort.Slice(assertions, func(i, j int) bool {
-		lhs, rhs := assertions[i], assertions[j]
-		if lhs.Fn == rhs.Fn {
-			return lhs.Argsf < rhs.Argsf
-		}
-		return lhs.Fn < rhs.Fn
+	slices.SortFunc(assertions, func(lhs, rhs Assertion) int {
+		return cmp.Or(cmp.Compare(lhs.Fn, rhs.Fn), cmp.Compare(lhs.Argsf, rhs.Argsf))
 	})
 }

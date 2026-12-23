@@ -2,7 +2,6 @@ package checkers_test
 
 import (
 	"slices"
-	"sort"
 	"testing"
 
 	"github.com/Antonboom/testifylint/internal/checkers"
@@ -183,7 +182,7 @@ func TestIsEnabledByDefault(t *testing.T) {
 
 func TestSortByPriority(t *testing.T) {
 	checkerList := checkers.All()
-	sort.Strings(checkerList)
+	slices.Sort(checkerList)
 	if slices.Equal(checkerList, checkers.All()) {
 		t.Fatal("precondition failed")
 	}

@@ -61,9 +61,9 @@ func (tl *testifyLint) run(pass *analysis.Pass) (any, error) {
 	}
 
 	// Regular checkers.
-	insp.Preorder([]ast.Node{(*ast.CallExpr)(nil)}, func(node ast.Node) {
-		tl.regularCheck(pass, node.(*ast.CallExpr))
-	})
+	for ce := range inspector.All[*ast.CallExpr](insp) {
+		tl.regularCheck(pass, ce)
+	}
 
 	// Advanced checkers.
 	for _, ch := range tl.advancedCheckers {
