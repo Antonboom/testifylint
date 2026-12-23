@@ -1275,12 +1275,14 @@ You can enable such behavior through `--suite-extra-assert-call.mode=require`.
 func (s *MySuite) SetupTest(i int) { /* ... */ }
 func (s *MySuite) TestAlice(t *testing.T) { s.SetupTest(rand()) /* ... */ }
 func (s *MySuite) TestBob() { s.SetupTest(rand()) /* ... */ }
+func (s *MySuite) checkSomething(t *testing.T) { /* ... */ }
 
 ✅
 func (s *MySuite) SetupTest() { s.setupTest(rand()) } // Use inversion-of-control's methods from suite interfaces.  
 func (s *MySuite) TestAlice() { /* ... */  }          // Keep test methods clean from args and returning values.
 func (s *MySuite) TestBob() { /* ... */  }
 func (s *MySuite) setupTest(i int) { /* ... */ }
+func (s *MySuite) checkSomething() { /* use s.T() or suite assertions */ }
 ```
 
 **Autofix**: false. <br>

@@ -4,6 +4,7 @@ package suitemethodsignature
 
 import (
 	"testing"
+	tst "testing"
 
 	"github.com/stretchr/testify/suite"
 )
@@ -26,6 +27,11 @@ func (s *ValidSuite) HandleStats(suiteName string, stats *suite.SuiteInformation
 func (s *ValidSuite) SetupSubTest()                                               {}
 func (s *ValidSuite) TearDownSubTest()                                            {}
 func (s *ValidSuite) TestTrue()                                                   { s.True(true) }
+func (s *ValidSuite) SetT(t *testing.T)                                           { s.Suite.SetT(t) }
+func (s *ValidSuite) checkRoom(roomID int)                                        {}
+func (s *ValidSuite) checkBenchmark(b *testing.B)                                 {}
+func (s *ValidSuite) checkTestingTB(t testing.TB)                                 {}
+func (s *ValidSuite) checkValues(values ...int)                                   {}
 
 var (
 	_ suite.SetupAllSuite     = (*ValidSuite)(nil)
@@ -61,6 +67,35 @@ func (s *InvalidSuite) TestTrue()               { s.True(true) }
 func (s *InvalidSuite) Test1(t *testing.T)      { s.True(true) }        // want "suite-method-signature: test method should not have any arguments or returning values"
 func (s *InvalidSuite) Test2() bool             { return s.True(true) } // want "suite-method-signature: test method should not have any arguments or returning values"
 func (s *InvalidSuite) Test3(_ *testing.T) bool { return s.True(true) } // want "suite-method-signature: test method should not have any arguments or returning values"
+
+func (s *InvalidSuite) TestCreateRoom()                   { s.createRoom(s.T()) }
+func (s *InvalidSuite) createRoom(t *testing.T)           { s.True(true) } // want "suite-method-signature: suite method must not include a testing\\.T parameter"
+func (s *InvalidSuite) joinRoom(roomID int, t *testing.T) {}               // want "suite-method-signature: suite method must not include a testing\\.T parameter"
+func (s *InvalidSuite) checkValue(t testing.T)            {}               // want "suite-method-signature: suite method must not include a testing\\.T parameter"
+func (s *InvalidSuite) checkGroup(t, other *testing.T)    {}               // want "suite-method-signature: suite method must not include a testing\\.T parameter"
+func (s *InvalidSuite) checkImportAlias(t *tst.T)         {}               // want "suite-method-signature: suite method must not include a testing\\.T parameter"
+
+type (
+	testingTAlias        = testing.T
+	testingTPointerAlias = *testing.T
+	definedTestingT      testing.T
+)
+
+func (s *InvalidSuite) checkTypeAlias(t *testingTAlias)          {} // want "suite-method-signature: suite method must not include a testing\\.T parameter"
+func (s *InvalidSuite) checkPointerAlias(t testingTPointerAlias) {} // want "suite-method-signature: suite method must not include a testing\\.T parameter"
+func (s *ValidSuite) checkDefinedType(t *definedTestingT)        {}
+
+type genericSuite[T interface{ *testing.T }] struct{ suite.Suite }
+
+func (s *genericSuite[T]) check(t T) {} // want "suite-method-signature: suite method must not include a testing\\.T parameter"
+
+type flexibleSuite[T interface{ *testing.T | string }] struct{ suite.Suite }
+
+func (s *flexibleSuite[T]) check(t T) {}
+
+type ordinaryTester struct{}
+
+func (ordinaryTester) check(t *testing.T) {}
 
 type MixedSuite struct {
 	suite.Suite
