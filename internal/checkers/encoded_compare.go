@@ -23,6 +23,8 @@ import (
 //
 //	assert.JSONEq(t, `{"foo": "bar"}`, body)
 //	assert.YAMLEq(t, expectedYML, conf)
+//
+// It also warns about multi-document YAML passed to YAMLEq.
 type EncodedCompare struct{}
 
 // NewEncodedCompare constructs EncodedCompare checker.
@@ -30,19 +32,25 @@ func NewEncodedCompare() EncodedCompare { return EncodedCompare{} }
 func (EncodedCompare) Name() string     { return "encoded-compare" }
 
 func (checker EncodedCompare) Check(pass *analysis.Pass, call *CallMeta) *analysis.Diagnostic {
-	switch call.Fn.NameFTrimmed {
-	case "Equal", "EqualValues", "Exactly":
-	default:
-		return nil
-	}
-
 	if len(call.Args) < 2 {
 		return nil
 	}
 	lhs, rhs := call.Args[0], call.Args[1]
 
-	a, aIsExplicitJSON := checker.unwrap(pass, call.Args[0])
-	b, bIsExplicitJSON := checker.unwrap(pass, call.Args[1])
+	switch call.Fn.NameFTrimmed {
+	case "YAMLEq":
+		if isMultiDocumentYAMLConstant(pass, lhs) || isMultiDocumentYAMLConstant(pass, rhs) {
+			const msg = "YAMLEq compares only the first document in a multi-document YAML stream"
+			return newDiagnostic(checker.Name(), call, msg)
+		}
+		return nil
+	case "Equal", "EqualValues", "Exactly":
+	default:
+		return nil
+	}
+
+	a, aIsExplicitJSON := checker.unwrap(pass, lhs)
+	b, bIsExplicitJSON := checker.unwrap(pass, rhs)
 
 	// NOTE(a.telyshev): Ignore bullshit arguments.
 	if !hasBytesType(pass, a) && !hasStringType(pass, a) {
@@ -57,6 +65,9 @@ func (checker EncodedCompare) Check(pass *analysis.Pass, call *CallMeta) *analys
 	case aIsExplicitJSON, bIsExplicitJSON, isJSONStyleExpr(pass, a), isJSONStyleExpr(pass, b):
 		proposed = "JSONEq"
 	case isYAMLStyleExpr(pass, a), isYAMLStyleExpr(pass, b):
+		if isMultiDocumentYAMLConstant(pass, a) || isMultiDocumentYAMLConstant(pass, b) {
+			return nil
+		}
 		proposed = "YAMLEq"
 	}
 
