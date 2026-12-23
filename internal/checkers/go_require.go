@@ -7,6 +7,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/ast/inspector"
+	"golang.org/x/tools/go/types/typeutil"
 
 	"github.com/Antonboom/testifylint/internal/analysisutil"
 )
@@ -64,7 +65,8 @@ func (checker *GoRequire) SetIgnoreHTTPHandlers(v bool) *GoRequire {
 //     we have to store a stack of statuses (inGoroutineRunningTestFunc).
 //
 // Other test functions called in the test function are also analyzed to make a verdict about the current function.
-// This leads to recursion, which the cache of processed functions (processedFuncs) helps reduce the impact of.
+// Each search visits a function at most once to handle recursive calls.
+// Functions known to contain terminating assertions are cached across searches.
 // Also, because of this, we have to pre-collect a list of test function declarations (testsDecls).
 func (checker GoRequire) Check(pass *analysis.Pass, insp *inspector.Inspector) (diagnostics []analysis.Diagnostic) {
 	testsDecls := make(funcDeclarations)
@@ -77,7 +79,7 @@ func (checker GoRequire) Check(pass *analysis.Pass, insp *inspector.Inspector) (
 	}
 
 	var inGoroutineRunningTestFunc stack[bool]
-	processedFuncs := make(map[*ast.FuncDecl]goRequireVerdict)
+	terminatingFuncs := make(map[*ast.FuncDecl]bool)
 
 	nodesFilter := []ast.Node{
 		(*ast.FuncDecl)(nil),
@@ -177,7 +179,8 @@ func (checker GoRequire) Check(pass *analysis.Pass, insp *inspector.Inspector) (
 				return true
 			}
 
-			if v := checker.checkFunc(pass, calledFd, testsDecls, processedFuncs); v != goRequireVerdictNoExit {
+			visited := make(map[*ast.FuncDecl]bool)
+			if checker.checkFunc(pass, calledFd, testsDecls, terminatingFuncs, visited) {
 				caller := analysisutil.NodeString(pass.Fset, ce.Fun)
 				d := newDiagnostic(checker.Name(), ce, fmt.Sprintf(goRequireFnReportFormat, caller))
 				diagnostics = append(diagnostics, *d)
@@ -225,14 +228,19 @@ func (checker GoRequire) checkFunc(
 	pass *analysis.Pass,
 	fd *ast.FuncDecl,
 	testsDecls funcDeclarations,
-	processedFuncs map[*ast.FuncDecl]goRequireVerdict,
-) (result goRequireVerdict) {
-	if v, ok := processedFuncs[fd]; ok {
-		return v
+	terminatingFuncs map[*ast.FuncDecl]bool,
+	visited map[*ast.FuncDecl]bool,
+) (terminates bool) {
+	if terminatingFuncs[fd] {
+		return true
 	}
+	if visited[fd] {
+		return false
+	}
+	visited[fd] = true
 
 	ast.Inspect(fd, func(node ast.Node) bool {
-		if result != goRequireVerdictNoExit {
+		if terminates {
 			return false
 		}
 
@@ -251,9 +259,7 @@ func (checker GoRequire) checkFunc(
 
 		testifyCall := NewCallMeta(pass, ce)
 		if testifyCall != nil {
-			if v := checker.checkCall(testifyCall); v != goRequireVerdictNoExit {
-				result, processedFuncs[fd] = v, v
-			}
+			terminates = checker.checkCall(testifyCall) != goRequireVerdictNoExit
 			return false
 		}
 
@@ -263,20 +269,16 @@ func (checker GoRequire) checkFunc(
 			if calledFd == nil {
 				return true
 			}
-			if calledFd == fd {
-				// Recursion.
-				return true
-			}
-
-			if v := checker.checkFunc(pass, calledFd, testsDecls, processedFuncs); v != goRequireVerdictNoExit {
-				result = v
-				return false
-			}
-			return true
+			terminates = checker.checkFunc(pass, calledFd, testsDecls, terminatingFuncs, visited)
+			return !terminates
 		}
 	})
 
-	return result
+	// A negative result can be incomplete inside a recursive call cycle.
+	if terminates {
+		terminatingFuncs[fd] = true
+	}
+	return terminates
 }
 
 type goRequireVerdict int
@@ -302,51 +304,17 @@ type funcDeclarations map[*types.Func]*ast.FuncDecl
 // Get returns the declaration of a called function or method.
 // Currently, only static calls within the same package are supported, otherwise returns nil.
 func (fd funcDeclarations) Get(pass *analysis.Pass, ce *ast.CallExpr) *ast.FuncDecl {
-	var obj types.Object
-
-	switch fun := ce.Fun.(type) {
-	case *ast.SelectorExpr:
-		obj = pass.TypesInfo.ObjectOf(fun.Sel)
-
-	case *ast.Ident:
-		obj = pass.TypesInfo.ObjectOf(fun)
-
-	case *ast.IndexExpr:
-		if id, ok := fun.X.(*ast.Ident); ok {
-			obj = pass.TypesInfo.ObjectOf(id)
-		}
-
-	case *ast.IndexListExpr:
-		if id, ok := fun.X.(*ast.Ident); ok {
-			obj = pass.TypesInfo.ObjectOf(id)
-		}
-	}
-
-	if tf, ok := obj.(*types.Func); ok {
-		return fd[tf]
-	}
-	return nil
+	return fd[typeutil.StaticCallee(pass.TypesInfo, ce)]
 }
 
 // isWaitGroupGoCall returns true if ce is a call to (*sync.WaitGroup).Go, introduced in Go 1.25.
 func isWaitGroupGoCall(pass *analysis.Pass, ce *ast.CallExpr) bool {
-	se, ok := ce.Fun.(*ast.SelectorExpr)
-	if !ok || se.Sel == nil || se.Sel.Name != "Go" {
+	fn := typeutil.StaticCallee(pass.TypesInfo, ce)
+	if fn == nil || fn.Name() != "Go" {
 		return false
 	}
 
-	sel, ok := pass.TypesInfo.Selections[se]
-	if !ok {
-		return false
-	}
-
-	fn, ok := sel.Obj().(*types.Func)
-	if !ok {
-		return false
-	}
-
-	sig := fn.Type().(*types.Signature)
-	rcv := sig.Recv()
+	rcv := fn.Signature().Recv()
 	if rcv == nil {
 		return false
 	}

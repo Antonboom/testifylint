@@ -169,6 +169,13 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewGoRequire().Name()},
 		},
 		{
+			dir: "go-require-static-callee",
+			flags: map[string]string{
+				"disable-all": "true",
+				"enable":      checkers.NewGoRequire().Name() + "," + checkers.NewRequireError().Name(),
+			},
+		},
+		{
 			dir:   "not-std-funcs",
 			flags: map[string]string{"enable-all": "true"},
 		},
