@@ -16,9 +16,12 @@ permissions:
 
 jobs:
   go_install:
+    permissions:
+      contents: read  # for actions/checkout to fetch the smoke test
     if: ${{ !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
       - uses: rlespinasse/github-slug-action@v5.0.0
       - uses: actions/setup-go@v7
         with:
@@ -26,6 +29,8 @@ jobs:
       - run: cd /tmp && go install github.com/Antonboom/testifylint@${{ env.version }} && testifylint -h
         env:
           version: ${{ env.GITHUB_EVENT_PULL_REQUEST_HEAD_SHA || env.GITHUB_REF_SLUG }}
+      # Check compatibility between golang.org/x/tools and the selected Go toolchain.
+      - run: testifylint ./testdata/smoke
 
   lint:
     permissions:
