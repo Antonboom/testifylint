@@ -28,33 +28,31 @@ func NewSuiteSubtestRun() SuiteSubtestRun { return SuiteSubtestRun{} }
 func (SuiteSubtestRun) Name() string      { return "suite-subtest-run" }
 
 func (checker SuiteSubtestRun) Check(pass *analysis.Pass, insp *inspector.Inspector) (diagnostics []analysis.Diagnostic) {
-	insp.Preorder([]ast.Node{(*ast.CallExpr)(nil)}, func(node ast.Node) {
-		ce := node.(*ast.CallExpr) // s.T().Run
-
+	for ce := range inspector.All[*ast.CallExpr](insp) { // s.T().Run
 		se, ok := ce.Fun.(*ast.SelectorExpr) // s.T() + .Run
 		if !ok {
-			return
+			continue
 		}
 		if !isIdentWithName("Run", se.Sel) {
-			return
+			continue
 		}
 
 		tCall, ok := se.X.(*ast.CallExpr) // s.T()
 		if !ok {
-			return
+			continue
 		}
 		tCallSel, ok := tCall.Fun.(*ast.SelectorExpr) // s + .T()
 		if !ok {
-			return
+			continue
 		}
 		if !isIdentWithName("T", tCallSel.Sel) {
-			return
+			continue
 		}
 
 		if implementsTestifySuite(pass, tCallSel.X) && implementsTestingT(pass, tCall) {
 			msg := fmt.Sprintf("use %s.Run to run subtest", analysisutil.NodeString(pass.Fset, tCallSel.X))
 			diagnostics = append(diagnostics, *newDiagnostic(checker.Name(), ce, msg))
 		}
-	})
+	}
 	return diagnostics
 }

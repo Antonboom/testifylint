@@ -1,7 +1,8 @@
 package checkers
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 )
 
 // registry stores checkers meta-information in checkers' priority order.
@@ -108,10 +109,9 @@ func IsEnabledByDefault(name string) bool {
 // SortByPriority mutates the input checkers names by sorting them in checker priority order.
 // Ignores unknown checkers. For pre-validation use Get or IsKnown.
 func SortByPriority(checkers []string) {
-	sort.Slice(checkers, func(i, j int) bool {
-		lhs, rhs := checkers[i], checkers[j]
+	slices.SortFunc(checkers, func(lhs, rhs string) int {
 		_, lhsPriority, _ := registry.get(lhs)
 		_, rhsPriority, _ := registry.get(rhs)
-		return lhsPriority < rhsPriority
+		return cmp.Compare(lhsPriority, rhsPriority)
 	})
 }

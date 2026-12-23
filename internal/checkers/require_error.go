@@ -57,35 +57,29 @@ func (checker RequireError) Check(pass *analysis.Pass, insp *inspector.Inspector
 
 	// Stage 1. Collect meta information about any calls inside functions.
 
-	insp.WithStack([]ast.Node{(*ast.CallExpr)(nil)}, func(node ast.Node, push bool, stack []ast.Node) bool {
-		if !push {
-			return false
-		}
-		if len(stack) < 3 {
-			return true
-		}
-
-		fID := findSurroundingFunc(pass, stack)
+	insp.Root().Inspect([]ast.Node{(*ast.CallExpr)(nil)}, func(cursor inspector.Cursor) bool {
+		fID := findSurroundingFunc(pass, cursor)
 		if fID == nil {
 			return true
 		}
 
-		_, prevIsIfStmt := stack[len(stack)-2].(*ast.IfStmt)
-		_, prevIsAssignStmt := stack[len(stack)-2].(*ast.AssignStmt)
-		_, prevPrevIsIfStmt := stack[len(stack)-3].(*ast.IfStmt)
+		parent := cursor.Parent()
+		_, prevIsIfStmt := parent.Node().(*ast.IfStmt)
+		_, prevIsAssignStmt := parent.Node().(*ast.AssignStmt)
+		_, prevPrevIsIfStmt := parent.Parent().Node().(*ast.IfStmt)
 		inIfCond := prevIsIfStmt || (prevPrevIsIfStmt && prevIsAssignStmt)
 
-		_, inBoolExpr := stack[len(stack)-2].(*ast.BinaryExpr)
+		_, inBoolExpr := parent.Node().(*ast.BinaryExpr)
 
-		callExpr := node.(*ast.CallExpr)
+		callExpr := cursor.Node().(*ast.CallExpr)
 		testifyCall := NewCallMeta(pass, callExpr)
 
 		call := &callMeta{
 			call:         callExpr,
 			testifyCall:  testifyCall,
-			rootIf:       findRootIf(stack),
-			parentIf:     findNearestNode[*ast.IfStmt](stack),
-			parentBlock:  findNearestNode[*ast.BlockStmt](stack),
+			rootIf:       findRootIf(cursor),
+			parentIf:     findNearestNode[*ast.IfStmt](cursor),
+			parentBlock:  findNearestNode[*ast.BlockStmt](cursor),
 			inIfCond:     inIfCond,
 			inBoolExpr:   inBoolExpr,
 			inNoErrorSeq: false, // Will be filled in below.
@@ -198,16 +192,17 @@ func needToSkipBasedOnContext(
 	return isLastCallInBlock && noCallsAfter
 }
 
-func findRootIf(stack []ast.Node) *ast.IfStmt {
-	nearestIf, i := findNearestNodeWithIdx[*ast.IfStmt](stack)
-	for ; i > 0; i-- {
-		parent, ok := stack[i-1].(*ast.IfStmt)
-		if !ok {
-			break
+func findRootIf(cursor inspector.Cursor) *ast.IfStmt {
+	for root := range cursor.Enclosing((*ast.IfStmt)(nil)) {
+		for {
+			parent := root.Parent()
+			if _, ok := parent.Node().(*ast.IfStmt); !ok {
+				return root.Node().(*ast.IfStmt)
+			}
+			root = parent
 		}
-		nearestIf = parent
 	}
-	return nearestIf
+	return nil
 }
 
 func markCallsInNoErrorSequence(callsByBlock map[*ast.BlockStmt][]*callMeta) {

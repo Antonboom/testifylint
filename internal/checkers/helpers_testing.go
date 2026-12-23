@@ -7,7 +7,7 @@ import (
 )
 
 func isSubTestRun(pass *analysis.Pass, ce *ast.CallExpr) bool {
-	se, ok := ce.Fun.(*ast.SelectorExpr)
+	se, ok := ast.Unparen(ce.Fun).(*ast.SelectorExpr)
 	if !ok || se.Sel == nil {
 		return false
 	}
