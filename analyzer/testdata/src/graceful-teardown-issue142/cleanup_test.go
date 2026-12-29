@@ -67,6 +67,26 @@ func (s *cleanupSuite) TestCleanupLoop() {
 	})
 }
 
+func (s *cleanupSuite) TestCleanupBranches() {
+	errs := make(chan error, 1)
+	s.T().Cleanup(func() {
+		select {
+		case err := <-errs:
+			s.Require().NoError(err)
+		default:
+			s.T().Log("no result")
+		}
+	})
+	s.T().Cleanup(func() {
+		select {
+		case err := <-errs:
+			s.Require().NoError(err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+			s.T().Log("cleanup")
+		default:
+		}
+	})
+}
+
 func (s *cleanupSuite) TestNestedCleanup() {
 	s.Require().NotPanics(func() {
 		s.T().Cleanup(func() {

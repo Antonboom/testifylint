@@ -1,6 +1,6 @@
 ---
 name: update-toolchain
-description: Update Go and golangci-lint for testifylint, synchronize workflow and go.mod versions, and verify the upgrade with Task.
+description: Update Go and golangci-lint for testifylint, synchronize workflow and go.mod versions, review code for simplifications, and verify the upgrade with Task and a CLI smoke test.
 ---
 
 # Update the Go toolchain
@@ -29,29 +29,46 @@ golangci-lint release tag selected for CI. Treat its `go` directive and
 testifylint's root `go.mod`. Check both versions after dependency resolution and keep
 compatible versions if an upgrade exceeds either bound.
 
-1. Keep the root `go.mod` minimum Go version unless project code uses a language feature
-   or standard-library API that requires a newer release. Raise `go` to the earliest
-   version that provides the required feature.
-2. Match `toolchain` in `go.mod` and `GO_VERSION` in `.github/workflows/ci.yml` and
-   `.github/workflows/release.yml` to the verified local Go version, including the patch.
-   In the CI workflow, set `GOLANGCI_LINT_VERSION` to the full installed release tag.
-3. For an update that includes dependencies, run this from the repository root, replacing
-   `MIN_GO_VERSION` with the minimum from `go.mod` and `TOOLCHAIN_VERSION` with the verified
-   local Go version. Use version numbers without a `go` prefix for both substitutions.
+1. Keep the minimum Go version unless the code or a required dependency needs a newer
+   release. Choose a version of `golang.org/x/tools` that supports the target Go toolchain,
+   including its patch release. If an upgrade is needed, use the version from the selected
+   golangci-lint release and raise the minimum Go version only as far as required.
+2. Set `toolchain` in `go.mod` to the verified local Go version, including the patch.
+   In `.github/workflows/ci.yml` and `.github/workflows/release.yml`, set `GO_VERSION`
+   to the corresponding minor series using a caret range (e.g. `^1.27`). In the CI
+   workflow, set `GOLANGCI_LINT_VERSION` to the full installed release tag.
+3. To update `golang.org/x/tools`, replace `TOOLS_VERSION` with the selected tag
+   (including the `v` prefix) and run this from the repository root.
 
    ```sh
-   go get -u ./... go@MIN_GO_VERSION toolchain@goTOOLCHAIN_VERSION
+   go get golang.org/x/tools@TOOLS_VERSION
    ```
+
+   For a broader dependency update, run `go get -u ./... go@MIN_GO_VERSION toolchain@goTOOLCHAIN_VERSION`
+   with the required minimum and verified local Go versions.
 
    Review `go.mod` and `go.sum` to confirm that the selected dependencies respect the
    minimum Go version and the golangci-lint integration bounds.
    For a toolchain-only update, keep dependency changes limited to those the upgrade requires.
    The test module under `analyzer/testdata/src` is outside the scope of this skill.
    It is updated through a separate process (TBD).
-4. Run `task` from the repository root. It tidies modules, formats Go files, runs the linter
+4. Whenever the Go version is raised, review the project source for simplifications made
+   possible by new language features, standard-library APIs, and changes in
+   `golang.org/x/tools`. Read the relevant [Go release notes](https://go.dev/doc/devel/release)
+   and use `go fix -diff ./...` as an additional source of suggestions. Review the
+   code manually as well. Apply changes that genuinely simplify the implementation
+   while preserving behavior and the minimum Go version. Verify any behavior-sensitive
+   changes with regression tests and summarize the findings, including useful
+   opportunities that were deferred.
+5. Run `task` from the repository root. It tidies modules, formats Go files, runs the linter
    with fixes, regenerates analyzer fixtures as needed, and runs tests. Inspect the diff,
    address diagnostics caused by the upgrade, and rerun `task` after fixes. Report the
    resulting Go and linter versions, any change to the minimum Go version, and the checks run.
-5. Commit all changes from the upgrade together in one commit. Include the exact Go
+6. Run `go run . ./testdata/smoke` from the repository root, even for Go patch updates.
+   The CLI must exit successfully without diagnostics. This mirrors the `go_install` check
+   in CI and verifies that `golang.org/x/tools` can load imports with the selected Go
+   toolchain. Running `-h` and analyzer tests alone does not exercise this code path.
+   If the check fails, resolve the incompatibility and rerun both `task` and the smoke test.
+7. Commit all changes from the upgrade together in one commit. Include the exact Go
    and golangci-lint versions, including patches, in the commit subject. Use the format
    `Update Go to X.Y.Z and golangci-lint to vA.B.C`.

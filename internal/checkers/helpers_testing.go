@@ -15,12 +15,13 @@ func isInlineTestCleanupCall(pass *analysis.Pass, ce *ast.CallExpr) bool {
 	if _, ok := ce.Args[0].(*ast.FuncLit); !ok {
 		return false
 	}
+	// Callee also resolves Cleanup on the testing.TB interface and type parameters.
 	fn, ok := typeutil.Callee(pass.TypesInfo, ce).(*types.Func)
 	return ok && fn.Name() == "Cleanup" && fn.Pkg() != nil && fn.Pkg().Path() == "testing"
 }
 
 func isSubTestRun(pass *analysis.Pass, ce *ast.CallExpr) bool {
-	se, ok := ce.Fun.(*ast.SelectorExpr)
+	se, ok := ast.Unparen(ce.Fun).(*ast.SelectorExpr)
 	if !ok || se.Sel == nil {
 		return false
 	}

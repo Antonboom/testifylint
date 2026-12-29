@@ -2,7 +2,6 @@
 
 ![Latest release](https://img.shields.io/github/v/release/Antonboom/testifylint)
 [![CI](https://github.com/Antonboom/testifylint/actions/workflows/ci.yml/badge.svg)](https://github.com/Antonboom/testifylint/actions/workflows/ci.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/Antonboom/testifylint)](https://goreportcard.com/report/github.com/Antonboom/testifylint?dummy=unused)
 [![Coverage Status](https://coveralls.io/repos/github/Antonboom/testifylint/badge.svg?branch=master)](https://coveralls.io/github/Antonboom/testifylint?branch=master&dummy=unused)
 [![MIT License](http://img.shields.io/badge/license-MIT-blue.svg?style=flat)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/Antonboom/testifylint/blob/master/CONTRIBUTING.md#Open-for-contribution)
@@ -95,7 +94,7 @@ https://golangci-lint.run/docs/linters/configuration/#testifylint
 | [compares](#compares)                               | ✅                  | ✅       |
 | [contains](#contains)                               | ✅                  | 🤏      |
 | [empty](#empty)                                     | ✅                  | ✅       |
-| [encoded-compare](#encoded-compare)                 | ✅                  | ✅       |
+| [encoded-compare](#encoded-compare)                 | ✅                  | 🤏      |
 | [equal-values](#equal-values)                       | ✅                  | ✅       |
 | [error-is-as](#error-is-as)                         | ✅                  | 🤏      |
 | [error-nil](#error-nil)                             | ✅                  | ✅       |
@@ -422,7 +421,7 @@ assert.JSONEq(t, `{"foo": "bar"}`, body)
 assert.YAMLEq(t, expectedYML, conf)
 ```
 
-**Autofix**: true. <br>
+**Autofix**: partially. <br>
 **Enabled by default**: true. <br>
 **Reason**: Protection from bugs and more appropriate `testify` API with clearer failure message.
 
@@ -432,6 +431,11 @@ variables. If variable is converted to `json.RawMessage`, then it is considered 
 When fixing, `encoded-compare` removes unnecessary conversions to `[]byte`, `string`, `json.RawMessage` and calls of
 `strings.Replace`, `strings.ReplaceAll`, `strings.Trim`, `strings.TrimSpace`, and adds a conversion to `string` when
 needed.
+
+`YAMLEq` [compares only the first document of each YAML string](https://github.com/stretchr/testify/pull/1791).
+The checker warns about statically known multi-document YAML in `YAMLEq`, e.g.
+`assert.YAMLEq(t, "a: 1\n---\nb: 2", actual)`, and skips the suggestion to use `YAMLEq` for such inputs.
+It looks for explicit YAML document markers in string literals and constant expressions.
 
 ---
 

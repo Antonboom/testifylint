@@ -6,6 +6,8 @@ import (
 	"go/token"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/ast/edge"
+	"golang.org/x/tools/go/ast/inspector"
 )
 
 type funcID struct {
@@ -26,13 +28,13 @@ func (id funcID) String() string {
 	return fmt.Sprintf("%s at %s", id.name, id.posStr)
 }
 
-func findSurroundingFunc(pass *analysis.Pass, stack []ast.Node) *funcID {
-	for i := len(stack) - 2; i >= 0; i-- {
+func findSurroundingFunc(pass *analysis.Pass, cursor inspector.Cursor) *funcID {
+	for fn := range cursor.Enclosing((*ast.FuncDecl)(nil), (*ast.FuncLit)(nil)) {
 		var fType *ast.FuncType
 		var fName string
 		var meta funcMeta
 
-		switch fd := stack[i].(type) {
+		switch fd := fn.Node().(type) {
 		case *ast.FuncDecl:
 			fType, fName = fd.Type, fd.Name.Name
 			meta.isSuiteTeardown = isSuiteAfterTestMethod(pass, fd)
@@ -40,12 +42,11 @@ func findSurroundingFunc(pass *analysis.Pass, stack []ast.Node) *funcID {
 		case *ast.FuncLit:
 			fType, fName = fd.Type, "anonymous"
 
-			if i >= 2 {
-				if ce, ok := stack[i-1].(*ast.CallExpr); ok {
-					meta.isTestCleanup = isInlineTestCleanupCall(pass, ce)
-					_, goStmt := stack[i-2].(*ast.GoStmt)
-					meta.isGoroutine = goStmt || isWaitGroupGoCall(pass, ce)
-				}
+			parent := fn.Parent()
+			if ce, ok := parent.Node().(*ast.CallExpr); ok {
+				meta.isTestCleanup = isInlineTestCleanupCall(pass, ce)
+				_, isGoStmt := parent.Parent().Node().(*ast.GoStmt)
+				meta.isGoroutine = isGoStmt || isWaitGroupGoCall(pass, ce)
 			}
 
 		default:
@@ -65,43 +66,32 @@ func findSurroundingFunc(pass *analysis.Pass, stack []ast.Node) *funcID {
 
 // isLastStatement checks the enclosing blocks up to the nearest function.
 // A return that only passes values back also ends the current path.
-func (m funcMeta) isLastStatement(stack []ast.Node) bool {
-	for i := len(stack) - 2; i >= 0; i-- {
-		var stmts []ast.Stmt
-		switch n := stack[i].(type) {
+func (m funcMeta) isLastStatement(cursor inspector.Cursor) bool {
+	for c := range cursor.Enclosing() {
+		switch c.Node().(type) {
 		case *ast.FuncDecl, *ast.FuncLit:
 			return true
+		case *ast.CaseClause, *ast.CommClause:
+			// Other cases in a switch or select are alternative paths.
+			continue
 		case *ast.ForStmt, *ast.RangeStmt:
 			// A fatal assertion in a cleanup loop can skip the remaining resources.
 			if m.isTestCleanup {
 				return false
 			}
-			continue
-		case *ast.BlockStmt:
-			// Other cases in a switch or select are alternative paths.
-			switch stack[i+1].(type) {
-			case *ast.CaseClause, *ast.CommClause:
-				continue
-			}
-			stmts = n.List
-		case *ast.CaseClause:
-			stmts = n.Body
-		case *ast.CommClause:
-			stmts = n.Body
-		default:
-			continue
 		}
 
-		last := len(stmts) - 1
-		if len(stmts) == 0 || stmts[last] == stack[i+1] {
-			continue
+		kind := c.ParentEdgeKind()
+		if kind == edge.BlockStmt_List || kind == edge.CaseClause_Body || kind == edge.CommClause_Body {
+			if next, ok := c.NextSibling(); ok {
+				return isSimpleReturn(next.Node())
+			}
 		}
-		return last > 0 && stmts[last-1] == stack[i+1] && isSimpleReturn(stmts[last])
 	}
 	return false
 }
 
-func isSimpleReturn(stmt ast.Stmt) bool {
+func isSimpleReturn(stmt ast.Node) bool {
 	ret, ok := stmt.(*ast.ReturnStmt)
 	if !ok {
 		return false
@@ -116,15 +106,10 @@ func isSimpleReturn(stmt ast.Stmt) bool {
 	return true
 }
 
-func findNearestNode[T ast.Node](stack []ast.Node) (v T) {
-	v, _ = findNearestNodeWithIdx[T](stack)
-	return
-}
-
-func findNearestNodeWithIdx[T ast.Node](stack []ast.Node) (v T, index int) {
-	for i := len(stack) - 2; i >= 0; i-- {
-		if n, ok := stack[i].(T); ok {
-			return n, i
+func findNearestNode[T ast.Node](cursor inspector.Cursor) (v T) {
+	for ancestor := range cursor.Enclosing(v) {
+		if ancestor != cursor {
+			return ancestor.Node().(T)
 		}
 	}
 	return

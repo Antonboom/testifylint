@@ -71,6 +71,10 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewEncodedCompare().Name()},
 		},
 		{
+			dir:   "encoded-compare-issue265",
+			flags: map[string]string{"disable-all": "true", "enable": checkers.NewEncodedCompare().Name()},
+		},
+		{
 			dir:   "encoded-compare-issue274",
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewEncodedCompare().Name()},
 		},
@@ -167,6 +171,13 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 		{
 			dir:   "go-require-issue67",
 			flags: map[string]string{"disable-all": "true", "enable": checkers.NewGoRequire().Name()},
+		},
+		{
+			dir: "go-require-static-callee",
+			flags: map[string]string{
+				"disable-all": "true",
+				"enable":      checkers.NewGoRequire().Name() + "," + checkers.NewRequireError().Name(),
+			},
 		},
 		{
 			dir: "graceful-teardown-issue142",

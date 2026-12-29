@@ -34,6 +34,16 @@ func checkSwitch(t *testing.T, err error) {
 	}
 }
 
+func checkBranch(t *testing.T, err, expectedErr error) {
+	switch {
+	case expectedErr == nil:
+		assert.NoError(t, err)
+	default:
+		assert.ErrorIs(t, err, expectedErr) // want "require-error: for error assertions use require"
+		t.Log(err)
+	}
+}
+
 func readResult(t *testing.T, result *int, err error) int {
 	assert.NoError(t, err) // want "require-error: for error assertions use require"
 	return *result

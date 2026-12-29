@@ -3,9 +3,9 @@ package config
 import (
 	"flag"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/Antonboom/testifylint/internal/checkers"
@@ -73,11 +73,7 @@ type EnumValue[EnumT comparable] struct {
 // NewEnumValue takes the "enum-value-name to enum-value" mapping and a destination for the value passed through the CLI.
 // Returns an EnumValue instance suitable for flag.FlagSet.Var.
 func NewEnumValue[EnumT comparable](mapping map[string]EnumT, dst *EnumT) *EnumValue[EnumT] {
-	keys := make([]string, 0, len(mapping))
-	for k := range mapping {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(mapping))
 
 	return &EnumValue[EnumT]{
 		mapping: mapping,
