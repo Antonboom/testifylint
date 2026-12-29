@@ -37,7 +37,7 @@ func TestGenericMethods(t *testing.T) {
 	go h.check[int, string](t, 1, "") // want "go-require: .* contains assertions"
 	go h.check(t, 1, "") // want "go-require: .* contains assertions"
 	go (h.check[int, string])(t, 1, "") // want "go-require: .* contains assertions"
-	go genericHelper.check[int, string](h, t, 1, "") // want "go-require: .* contains assertions"
+	go genericHelper.check[int, string](h, t, 1, "") // want "go-require: genericHelper\\.check\\[int, string\\] contains assertions that must only be used in the goroutine running the test function"
 	go h.indirect[int](t, 1) // want "go-require: .* contains assertions"
 	go h.cycleA[int](t, 2, 1) // want "go-require: .* contains assertions"
 	go h.cycleB[int](t, 2, 1) // want "go-require: .* contains assertions"

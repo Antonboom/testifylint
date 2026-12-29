@@ -233,8 +233,7 @@ func isNamedType(t types.Type, pkgPath string, names ...string) bool {
 	if obj == nil || obj.Pkg() == nil || obj.Pkg().Path() != pkgPath {
 		return false
 	}
-	name := obj.Name()
-	return slices.Contains(names, name)
+	return slices.Contains(names, obj.Name())
 }
 
 // parsePrintfVerb looks the formatting directive that begins the format string
