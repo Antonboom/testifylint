@@ -6,6 +6,7 @@ import (
 	"go/token"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/ast/inspector"
 )
 
 type funcID struct {
@@ -25,15 +26,15 @@ func (id funcID) String() string {
 	return fmt.Sprintf("%s at %s", id.name, id.posStr)
 }
 
-func findSurroundingFunc(pass *analysis.Pass, stack []ast.Node) *funcID {
-	for i := len(stack) - 2; i >= 0; i-- {
+func findSurroundingFunc(pass *analysis.Pass, cursor inspector.Cursor) *funcID {
+	for fn := range cursor.Enclosing((*ast.FuncDecl)(nil), (*ast.FuncLit)(nil)) {
 		var fType *ast.FuncType
 		var fName string
 		var isTestCleanup bool
 		var isGoroutine bool
 		var isHTTPHandler bool
 
-		switch fd := stack[i].(type) {
+		switch fd := fn.Node().(type) {
 		case *ast.FuncDecl:
 			fType, fName = fd.Type, fd.Name.Name
 
@@ -54,16 +55,14 @@ func findSurroundingFunc(pass *analysis.Pass, stack []ast.Node) *funcID {
 				isHTTPHandler = true
 			}
 
-			if i >= 2 { //nolint:nestif // Already clear code.
-				if ce, ok := stack[i-1].(*ast.CallExpr); ok {
-					if se, ok := ce.Fun.(*ast.SelectorExpr); ok {
-						isTestCleanup = implementsTestingT(pass, se.X) && se.Sel != nil && (se.Sel.Name == "Cleanup")
-					}
-
-					if _, ok := stack[i-2].(*ast.GoStmt); ok || isWaitGroupGoCall(pass, ce) {
-						isGoroutine = true
-					}
+			parent := fn.Parent()
+			if ce, ok := parent.Node().(*ast.CallExpr); ok {
+				if se, ok := ce.Fun.(*ast.SelectorExpr); ok {
+					isTestCleanup = implementsTestingT(pass, se.X) && se.Sel != nil && (se.Sel.Name == "Cleanup")
 				}
+
+				_, isGoStmt := parent.Parent().Node().(*ast.GoStmt)
+				isGoroutine = isGoStmt || isWaitGroupGoCall(pass, ce)
 			}
 
 		default:
@@ -84,15 +83,10 @@ func findSurroundingFunc(pass *analysis.Pass, stack []ast.Node) *funcID {
 	return nil
 }
 
-func findNearestNode[T ast.Node](stack []ast.Node) (v T) {
-	v, _ = findNearestNodeWithIdx[T](stack)
-	return
-}
-
-func findNearestNodeWithIdx[T ast.Node](stack []ast.Node) (v T, index int) {
-	for i := len(stack) - 2; i >= 0; i-- {
-		if n, ok := stack[i].(T); ok {
-			return n, i
+func findNearestNode[T ast.Node](cursor inspector.Cursor) (v T) {
+	for ancestor := range cursor.Enclosing(v) {
+		if ancestor != cursor {
+			return ancestor.Node().(T)
 		}
 	}
 	return

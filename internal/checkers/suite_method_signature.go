@@ -21,10 +21,9 @@ func NewSuiteMethodSignature() SuiteMethodSignature { return SuiteMethodSignatur
 func (SuiteMethodSignature) Name() string           { return "suite-method-signature" }
 
 func (checker SuiteMethodSignature) Check(pass *analysis.Pass, insp *inspector.Inspector) (diags []analysis.Diagnostic) {
-	insp.Preorder([]ast.Node{(*ast.FuncDecl)(nil)}, func(node ast.Node) {
-		fd := node.(*ast.FuncDecl)
+	for fd := range inspector.All[*ast.FuncDecl](insp) {
 		if !isSuiteMethod(pass, fd) {
-			return
+			continue
 		}
 
 		methodName := fd.Name.Name
@@ -34,23 +33,23 @@ func (checker SuiteMethodSignature) Check(pass *analysis.Pass, insp *inspector.I
 			if fd.Type.Params.NumFields() > 0 || fd.Type.Results.NumFields() > 0 {
 				const msg = "test method should not have any arguments or returning values"
 				diags = append(diags, *newDiagnostic(checker.Name(), fd, msg))
-				return
+				continue
 			}
 		}
 
 		iface, ok := suiteMethodToInterface[methodName]
 		if !ok {
-			return
+			continue
 		}
 		ifaceObj := analysisutil.ObjectOf(pass.Pkg, testify.SuitePkgPath, iface)
 		if ifaceObj == nil {
-			return
+			continue
 		}
 		if !implements(pass, rcv.Type, ifaceObj) {
 			msg := fmt.Sprintf("method conflicts with %s.%s interface", testify.SuitePkgName, iface)
 			diags = append(diags, *newDiagnostic(checker.Name(), fd, msg))
 		}
-	})
+	}
 	return diags
 }
 

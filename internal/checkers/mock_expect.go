@@ -31,13 +31,9 @@ func NewMockExpect() MockExpect { return MockExpect{} }
 func (MockExpect) Name() string { return "mock-expect" }
 
 func (checker MockExpect) Check(pass *analysis.Pass, insp *inspector.Inspector) (diagnostics []analysis.Diagnostic) {
-	insp.WithStack([]ast.Node{(*ast.CallExpr)(nil)}, func(node ast.Node, push bool, stack []ast.Node) bool {
-		if !push {
-			return false
-		}
-
+	insp.Root().Inspect([]ast.Node{(*ast.CallExpr)(nil)}, func(cursor inspector.Cursor) bool {
 		// -> u.On("CountUsers").Return(123)
-		callExpr := node.(*ast.CallExpr)
+		callExpr := cursor.Node().(*ast.CallExpr)
 		selectorExpr, ok := callExpr.Fun.(*ast.SelectorExpr)
 		if !ok || !isTestifyMockMethod(pass, callExpr, "On", "Mock") {
 			return true
@@ -70,7 +66,7 @@ func (checker MockExpect) Check(pass *analysis.Pass, insp *inspector.Inspector) 
 		receiver := analysisutil.NodeString(pass.Fset, selectorExpr.X)
 		report := "use " + receiver + ".EXPECT()." + methodName + "(...)"
 
-		if inMockRunCall(pass, stack) {
+		if inMockRunCall(pass, cursor) {
 			diagnostics = append(diagnostics, *newDiagnostic(checker.Name(), callExpr, report))
 			return false
 		}
@@ -139,10 +135,9 @@ func getMockMethodName(pass *analysis.Pass, callExpr *ast.CallExpr) (string, boo
 	return name, token.IsIdentifier(name)
 }
 
-func inMockRunCall(pass *analysis.Pass, stack []ast.Node) bool {
-	for _, node := range stack {
-		callExpr, ok := node.(*ast.CallExpr)
-		if ok && isTestifyMockMethod(pass, callExpr, "Run", "Call") {
+func inMockRunCall(pass *analysis.Pass, cursor inspector.Cursor) bool {
+	for ancestor := range cursor.Enclosing((*ast.CallExpr)(nil)) {
+		if isTestifyMockMethod(pass, ancestor.Node().(*ast.CallExpr), "Run", "Call") {
 			return true
 		}
 	}

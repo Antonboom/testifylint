@@ -23,23 +23,22 @@ func NewSuiteTHelper() SuiteTHelper { return SuiteTHelper{} }
 func (SuiteTHelper) Name() string   { return "suite-thelper" }
 
 func (checker SuiteTHelper) Check(pass *analysis.Pass, insp *inspector.Inspector) (diagnostics []analysis.Diagnostic) {
-	insp.Preorder([]ast.Node{(*ast.FuncDecl)(nil)}, func(node ast.Node) {
-		fd := node.(*ast.FuncDecl)
+	for fd := range inspector.All[*ast.FuncDecl](insp) {
 		if !isSuiteMethod(pass, fd) {
-			return
+			continue
 		}
 
 		if ident := fd.Name; ident == nil || isSuiteTestMethod(ident.Name) || isSuiteServiceMethod(ident.Name) {
-			return
+			continue
 		}
 
 		if !fnContainsAssertions(pass, fd) {
-			return
+			continue
 		}
 
 		rcv := fd.Recv.List[0]
 		if len(rcv.Names) != 1 || rcv.Names[0] == nil {
-			return
+			continue
 		}
 		rcvName := rcv.Names[0].Name
 
@@ -47,7 +46,7 @@ func (checker SuiteTHelper) Check(pass *analysis.Pass, insp *inspector.Inspector
 
 		firstStmt := fd.Body.List[0]
 		if analysisutil.NodeString(pass.Fset, firstStmt) == helperCallStr {
-			return
+			continue
 		}
 
 		msg := "suite helper method must start with " + helperCallStr
@@ -62,6 +61,6 @@ func (checker SuiteTHelper) Check(pass *analysis.Pass, insp *inspector.Inspector
 			},
 		})
 		diagnostics = append(diagnostics, *d)
-	})
+	}
 	return diagnostics
 }

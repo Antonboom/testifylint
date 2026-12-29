@@ -40,11 +40,8 @@ func (SuiteBrokenParallel) Name() string          { return "suite-broken-paralle
 func (checker SuiteBrokenParallel) Check(pass *analysis.Pass, insp *inspector.Inspector) (diagnostics []analysis.Diagnostic) {
 	const report = "testify v1 does not support suite's parallel tests and subtests"
 
-	insp.WithStack([]ast.Node{(*ast.CallExpr)(nil)}, func(node ast.Node, push bool, stack []ast.Node) bool {
-		if !push {
-			return false
-		}
-		ce := node.(*ast.CallExpr)
+	insp.Root().Inspect([]ast.Node{(*ast.CallExpr)(nil)}, func(cursor inspector.Cursor) bool {
+		ce := cursor.Node().(*ast.CallExpr)
 
 		se, ok := ce.Fun.(*ast.SelectorExpr)
 		if !ok {
@@ -57,12 +54,8 @@ func (checker SuiteBrokenParallel) Check(pass *analysis.Pass, insp *inspector.In
 			return true
 		}
 
-		for i := len(stack) - 2; i >= 0; i-- {
-			fd, ok := stack[i].(*ast.FuncDecl)
-			if !ok {
-				continue
-			}
-
+		for ancestor := range cursor.Enclosing((*ast.FuncDecl)(nil)) {
+			fd := ancestor.Node().(*ast.FuncDecl)
 			if !isSuiteMethod(pass, fd) {
 				continue
 			}

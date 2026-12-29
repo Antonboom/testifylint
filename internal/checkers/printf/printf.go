@@ -10,6 +10,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -232,13 +233,7 @@ func isNamedType(t types.Type, pkgPath string, names ...string) bool {
 	if obj == nil || obj.Pkg() == nil || obj.Pkg().Path() != pkgPath {
 		return false
 	}
-	name := obj.Name()
-	for _, n := range names {
-		if name == n {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(names, obj.Name())
 }
 
 // parsePrintfVerb looks the formatting directive that begins the format string
