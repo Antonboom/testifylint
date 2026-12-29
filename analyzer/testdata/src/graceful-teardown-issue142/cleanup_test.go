@@ -1,6 +1,7 @@
 package gracefulteardownissue142
 
 import (
+	"io"
 	"sync"
 	"testing"
 
@@ -21,7 +22,7 @@ func (s *cleanupSuite) TestCleanup() {
 			s.NoError(err)
 			s.T().Log("cleanup")
 			s.Require().NoError(err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
-			s.FailNow("cleanup failed") // want "graceful-teardown: do not use fatal assertions in cleanup code"
+			s.FailNow("cleanup failed")
 		})
 		s.registerCleanup()
 	})
@@ -32,5 +33,46 @@ func (s *cleanupSuite) registerCleanup() {
 	s.T().Cleanup(func() {
 		var err error
 		s.Require().NoError(err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+		s.T().Log("cleanup")
+	})
+}
+
+func (s *cleanupSuite) TestLastStatement() {
+	var err error
+	s.T().Cleanup(func() {
+		s.Require().NoError(err)
+	})
+	s.T().Cleanup(func() {
+		if err != nil {
+			s.Require().Error(err)
+			return
+		}
+		s.Require().NoError(err)
+	})
+	done := make(chan bool, 1)
+	s.T().Cleanup(func() {
+		if err != nil {
+			s.Require().NoError(err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+		}
+		done <- true
+	})
+}
+
+func (s *cleanupSuite) TestCleanupLoop() {
+	var resources []io.Closer
+	s.T().Cleanup(func() {
+		for _, resource := range resources {
+			s.Require().NoError(resource.Close()) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+		}
+	})
+}
+
+func (s *cleanupSuite) TestNestedCleanup() {
+	s.Require().NotPanics(func() {
+		s.T().Cleanup(func() {
+			var err error
+			s.Require().NoError(err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+			s.T().Log("cleanup")
+		})
 	})
 }

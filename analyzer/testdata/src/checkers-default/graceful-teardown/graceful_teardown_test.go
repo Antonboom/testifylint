@@ -27,6 +27,7 @@ func TestGracefulTeardownChecker(t *testing.T) {
 			assert.FailNow(t, "unexpected error")                    // want "graceful-teardown: do not use fatal assertions in cleanup code"
 			assert.FailNowf(t, "unexpected error", "error: %v", err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
 		}
+		t.Log("cleanup")
 	})
 
 	t.Cleanup(func() {
@@ -34,6 +35,7 @@ func TestGracefulTeardownChecker(t *testing.T) {
 		req.NoErrorf(t, err, "unexpected error") // want "graceful-teardown: do not use fatal assertions in cleanup code"
 		var r *requireAssertionsAlias = req.New(t)
 		r.Nil(err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+		req.NoError(t, err)
 	})
 }
 
@@ -41,6 +43,7 @@ func checkAliasCleanup(t *testingTAlias) {
 	var err error
 	t.Cleanup(func() {
 		req.NoError(t, err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+		t.Log("cleanup")
 	})
 }
 
@@ -48,11 +51,15 @@ func checkGenericCleanup[T testing.TB](t T) {
 	var err error
 	t.Cleanup(func() {
 		req.NoError(t, err) // want "graceful-teardown: do not use fatal assertions in cleanup code"
+		t.Log("cleanup")
 	})
 }
 
 func checkIndirectCleanup(t *testing.T) {
-	cleanup := func() { req.NoError(t, nil) }
+	cleanup := func() {
+		req.NoError(t, nil)
+		t.Log("cleanup")
+	}
 	t.Cleanup(cleanup)
 }
 
@@ -64,6 +71,7 @@ func checkCustomCleanup(t *testing.T) {
 	custom := immediateCleanup{t}
 	custom.Cleanup(func() {
 		req.NoError(t, nil)
+		t.Log("cleanup")
 	})
 }
 

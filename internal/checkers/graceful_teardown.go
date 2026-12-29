@@ -36,12 +36,15 @@ func (checker GracefulTeardown) Check(pass *analysis.Pass, insp *inspector.Inspe
 		}
 
 		fID := findSurroundingFunc(pass, stack)
-		if fID == nil || !fID.meta.isTestCleanup {
+		if fID == nil {
 			return true
 		}
-
-		diagnostics = append(diagnostics, *newDiagnostic(checker.Name(), call, gracefulTeardownReport))
-		return false
+		// A fatal assertion can skip later suite hooks even at the end of a method.
+		if fID.meta.isSuiteTeardown || (fID.meta.isTestCleanup && !fID.meta.isLastStatement(stack)) {
+			diagnostics = append(diagnostics, *newDiagnostic(checker.Name(), call, gracefulTeardownReport))
+			return false
+		}
+		return true
 	})
 	return diagnostics
 }

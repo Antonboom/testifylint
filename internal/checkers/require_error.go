@@ -31,7 +31,7 @@ const requireErrorReport = "for error assertions use require"
 // - assertions in the `if` condition;
 // - assertions in the bool expression;
 // - the entire `if-else[-if]` block, if there is an assertion in any `if` condition;
-// - the last assertion in the block, if there are no methods/functions calls after it;
+// - assertions at the end of a function or immediately before a simple return;
 // - assertions in an explicit goroutine (including `http.Handler` and inline `sync.WaitGroup.Go` calls);
 // - assertions in an explicit testing cleanup function or suite teardown methods;
 // - sequence of NoError assertions.
@@ -81,10 +81,9 @@ func (checker RequireError) Check(pass *analysis.Pass, insp *inspector.Inspector
 		testifyCall := NewCallMeta(pass, callExpr)
 
 		call := &callMeta{
-			call:         callExpr,
 			testifyCall:  testifyCall,
 			rootIf:       findRootIf(stack),
-			parentIf:     findNearestNode[*ast.IfStmt](stack),
+			isLast:       testifyCall != nil && fID.meta.isLastStatement(stack),
 			parentBlock:  findNearestNode[*ast.BlockStmt](stack),
 			inIfCond:     inIfCond,
 			inBoolExpr:   inBoolExpr,
@@ -111,11 +110,10 @@ func (checker RequireError) Check(pass *analysis.Pass, insp *inspector.Inspector
 	markCallsInNoErrorSequence(callsByBlock)
 
 	for funcInfo, calls := range callsByFunc {
-		for i, c := range calls {
-			if m := funcInfo.meta; m.isTestCleanup || m.isGoroutine || m.isHTTPHandler {
-				continue
-			}
-
+		if m := funcInfo.meta; m.isTestCleanup || m.isSuiteTeardown || m.isGoroutine || m.isHTTPHandler {
+			continue
+		}
+		for _, c := range calls {
 			if c.testifyCall == nil {
 				continue
 			}
@@ -131,7 +129,7 @@ func (checker RequireError) Check(pass *analysis.Pass, insp *inspector.Inspector
 			case "Error", "ErrorIs", "ErrorAs", "EqualError", "ErrorContains", "NoError", "NotErrorIs":
 			}
 
-			if needToSkipBasedOnContext(c, i, calls, callsByBlock) {
+			if needToSkipBasedOnContext(c, calls) {
 				continue
 			}
 			if p := checker.fnPattern; p != nil && !p.MatchString(c.testifyCall.Fn.Name) {
@@ -146,13 +144,8 @@ func (checker RequireError) Check(pass *analysis.Pass, insp *inspector.Inspector
 	return diagnostics
 }
 
-func needToSkipBasedOnContext(
-	currCall *callMeta,
-	currCallIndex int,
-	otherCalls []*callMeta,
-	callsByBlock map[*ast.BlockStmt][]*callMeta,
-) bool {
-	if currCall.inIfCond || currCall.inBoolExpr || currCall.inNoErrorSeq {
+func needToSkipBasedOnContext(currCall *callMeta, otherCalls []*callMeta) bool {
+	if currCall.inIfCond || currCall.inBoolExpr || currCall.inNoErrorSeq || currCall.isLast {
 		return true
 	}
 
@@ -165,37 +158,7 @@ func needToSkipBasedOnContext(
 		}
 	}
 
-	block := currCall.parentBlock
-	blockCalls := callsByBlock[block]
-	isLastCallInBlock := blockCalls[len(blockCalls)-1] == currCall
-
-	noCallsAfter := true
-
-	_, blockEndWithReturn := block.List[len(block.List)-1].(*ast.ReturnStmt)
-	if !blockEndWithReturn {
-		for i := currCallIndex + 1; i < len(otherCalls); i++ {
-			nextCall := otherCalls[i]
-			nextCallInElseBlock := false
-
-			if pIf := currCall.parentIf; pIf != nil && pIf.Else != nil {
-				ast.Inspect(pIf.Else, func(n ast.Node) bool {
-					if n == nextCall.call {
-						nextCallInElseBlock = true
-						return false
-					}
-					return true
-				})
-			}
-
-			if !nextCallInElseBlock {
-				noCallsAfter = false
-				break
-			}
-		}
-	}
-
-	// Skip assertion if this is the last operation in the test.
-	return isLastCallInBlock && noCallsAfter
+	return false
 }
 
 func findRootIf(stack []ast.Node) *ast.IfStmt {
@@ -239,10 +202,9 @@ func markCallsInNoErrorSequence(callsByBlock map[*ast.BlockStmt][]*callMeta) {
 }
 
 type callMeta struct {
-	call         *ast.CallExpr
 	testifyCall  *CallMeta
 	rootIf       *ast.IfStmt // The root `if` in if-else[-if] chain.
-	parentIf     *ast.IfStmt // The nearest `if`, can be equal with rootIf.
+	isLast       bool
 	parentBlock  *ast.BlockStmt
 	inIfCond     bool // True for code like `if assert.ErrorAs(t, err, &target) {`.
 	inBoolExpr   bool // True for code like `assert.Error(t, err) && assert.ErrorContains(t, err, "value")`
