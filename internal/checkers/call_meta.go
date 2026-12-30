@@ -12,7 +12,7 @@ import (
 	"github.com/Antonboom/testifylint/internal/testify"
 )
 
-// CallMeta describes a call to an assertion function or method, for example
+// CallMeta stores meta info about an assertion function/method call, for example
 //
 //	assert.Equal(t, 42, result, "helpful comment")
 type CallMeta struct {
@@ -20,20 +20,21 @@ type CallMeta struct {
 	Call *ast.CallExpr
 	// Range contains the start and end positions of the assertion call.
 	analysis.Range
-	// Obj identifies the Assertions or CollectT receiver. It is nil for package-level calls.
+	// Obj contains an Assertions or CollectT object and can be nil in the case of a package (not object) call.
 	Obj types.Object
-	// IsAssert is true for calls to functions or methods from "testify/assert".
+	// IsAssert is true if this is a "testify/assert" package (or object) call.
 	IsAssert bool
 	// Selector is the AST expression of "assert.Equal".
 	Selector *ast.SelectorExpr
-	// SelectorXStr is the expression before the dot, e.g. "assert".
+	// SelectorXStr is a string representation of Selector's left part – the value before the dot, e.g. "assert".
 	SelectorXStr string
-	// Fn describes the assertion function.
+	// Fn stores meta info about the assertion function itself.
 	Fn FnMeta
-	// Args contains the assertion arguments after removing the testing argument.
-	// For example, [42, result, "helpful comment"].
+	// Args stores assertion call arguments but without the `t *testing.T` argument.
+	// E.g. [42, result, "helpful comment"].
 	Args []ast.Expr
-	// ArgsRaw contains the original arguments, e.g. [t, 42, result, "helpful comment"].
+	// ArgsRaw stores the assertion call's initial arguments.
+	// E.g. [t, 42, result, "helpful comment"].
 	ArgsRaw []ast.Expr
 }
 
@@ -41,26 +42,27 @@ func (c CallMeta) String() string {
 	return c.SelectorXStr + "." + c.Fn.Name
 }
 
-// IsPkg reports whether the call is to a package-level function.
+// IsPkg is true if this is a package (not object) call.
 func (c CallMeta) IsPkg() bool {
 	return c.Obj == nil
 }
 
-// FnMeta describes an assertion function such as "Equal".
+// FnMeta stores meta info about the assertion function itself, for example "Equal".
 type FnMeta struct {
 	// Range contains the start and end positions of the function name.
 	analysis.Range
 	// Name is a function name.
 	Name string
-	// NameFTrimmed is the function name without the "f" suffix.
+	// NameFTrimmed is a function name without the "f" suffix.
 	NameFTrimmed string
-	// IsFmt is true for formatted assertions such as "Equalf".
+	// IsFmt is true if the function is formatted, e.g. "Equalf".
 	IsFmt bool
-	// Signature is the assertion's signature.
+	// Signature represents the assertion signature.
 	Signature *types.Signature
 }
 
-// NewCallMeta describes a `testify` assertion call. It returns nil for other calls.
+// NewCallMeta returns meta information about a `testify` assertion call.
+// Returns nil if ast.CallExpr is not a `testify` call.
 func NewCallMeta(pass *analysis.Pass, ce *ast.CallExpr) *CallMeta {
 	funcObj, ok := typeutil.Callee(pass.TypesInfo, ce).(*types.Func)
 	if !ok {
@@ -78,8 +80,9 @@ func NewCallMeta(pass *analysis.Pass, ce *ast.CallExpr) *CallMeta {
 	var obj types.Object
 	var pkg *types.Package
 
-	// NOTE(a.telyshev): For a promoted method, Recv() gives the embedded type
-	// (e.g. suite.Suite), while SelectorExpr.X has the embedding type (e.g. MySuite).
+	// NOTE(a.telyshev): It's not obvious, but Recv() returns the enclosing type
+	// for methods from embedded types (like suite.Suite).
+	// But, for example, SelectorExpr.X returns the embedding type (e.g. MySuite).
 
 	if rcv := sig.Recv(); rcv != nil { //nolint:nestif // Types hell.
 		if ptr, ok := rcv.Type().(*types.Pointer); ok {
@@ -113,7 +116,7 @@ func NewCallMeta(pass *analysis.Pass, ce *ast.CallExpr) *CallMeta {
 	}
 
 	args := ce.Args
-	if obj == nil { // NOTE(a.telyshev): Remove the testing argument from package-level assertions when present.
+	if obj == nil { // NOTE(a.telyshev): Remove `t` from pkg-level assertions if present.
 		args = trimTArg(pass, args)
 	}
 

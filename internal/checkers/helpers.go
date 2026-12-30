@@ -10,7 +10,7 @@ func xor(a, b bool) bool {
 	return a != b
 }
 
-// anyVal returns the first vals[i] for which bools[i] is true.
+// anyVal returns the first value[i] for which bools[i] is true.
 func anyVal[T any](bools []bool, vals ...T) (T, bool) {
 	if len(bools) != len(vals) {
 		panic("inconsistent usage of valOr") //nolint:forbidigo // Does not depend on the code being analyzed.
@@ -35,7 +35,7 @@ func anyCondSatisfaction(pass *analysis.Pass, p predicate, vals ...ast.Expr) boo
 	return false
 }
 
-// p adapts a function that checks an expression to the predicate type.
+// p transforms a simple is-function into a predicate.
 func p(fn func(e ast.Expr) bool) predicate {
 	return func(_ *analysis.Pass, e ast.Expr) bool {
 		return fn(e)

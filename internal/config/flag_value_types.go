@@ -17,7 +17,7 @@ var (
 	_ flag.Value = (*EnumValue[checkers.SuiteExtraAssertCallMode])(nil)
 )
 
-// KnownCheckersValue represents a comma-separated list of testifylint checkers.
+// KnownCheckersValue implements a comma-separated list of `testify` checkers.
 type KnownCheckersValue []string
 
 func (kcv KnownCheckersValue) String() string {
@@ -40,7 +40,8 @@ func (kcv KnownCheckersValue) Contains(v string) bool {
 	return slices.Contains(kcv, v)
 }
 
-// RegexpValue wraps regexp.Regexp for use with flag.FlagSet.
+// RegexpValue is a special wrapper for support of flag.FlagSet over regexp.Regexp.
+// The original regexp is available through RegexpValue.Regexp.
 type RegexpValue struct {
 	*regexp.Regexp
 }
@@ -62,7 +63,7 @@ func (rv *RegexpValue) Set(v string) error {
 	return nil
 }
 
-// EnumValue lets flag.FlagSet accept a set of user-defined constants.
+// EnumValue is a special type for support of flag.FlagSet over user-defined constants.
 type EnumValue[EnumT comparable] struct {
 	mapping map[string]EnumT
 	keys    []string

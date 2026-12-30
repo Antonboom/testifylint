@@ -9,7 +9,7 @@ import (
 	"github.com/Antonboom/testifylint/internal/analysisutil"
 )
 
-// SuiteExtraAssertCallMode controls whether the checker requires or removes explicit Assert calls.
+// SuiteExtraAssertCallMode reflects different modes of operation of the SuiteExtraAssertCall checker.
 type SuiteExtraAssertCallMode int
 
 const (

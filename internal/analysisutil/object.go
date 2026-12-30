@@ -5,8 +5,9 @@ import (
 	"go/types"
 )
 
-// ObjectOf looks up an object by package path and name in pkg or its direct imports.
-// It returns nil if the object is missing.
+// ObjectOf works in the context of a Go package and returns types.Object for the given object's package and name.
+// The search is based on the provided package and its dependencies (imports).
+// Returns nil if the object is not found.
 func ObjectOf(pkg *types.Package, objPkg, objName string) types.Object {
 	if pkg.Path() == objPkg {
 		return pkg.Scope().Lookup(objName)
@@ -20,7 +21,7 @@ func ObjectOf(pkg *types.Package, objPkg, objName string) types.Object {
 	return nil
 }
 
-// IsObj reports whether expr is an identifier that refers to expected.
+// IsObj returns true if the expression is an identifier that refers to the given types.Object.
 // Useful in combination with types.Universe objects.
 func IsObj(typesInfo *types.Info, expr ast.Expr, expected types.Object) bool {
 	id, ok := expr.(*ast.Ident)

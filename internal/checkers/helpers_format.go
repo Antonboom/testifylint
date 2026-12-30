@@ -51,8 +51,8 @@ func isBufferBytesCall(pass *analysis.Pass, e ast.Expr) (ast.Node, bool) {
 		return nil, false
 	}
 	if t := pass.TypesInfo.TypeOf(se.X); t != nil {
-		// NOTE(a.telyshev): The package may lack a direct import of bytes.
-		// Compare type names because the bytes.Buffer object may be unavailable.
+		// NOTE(a.telyshev): This is a hack because the `bytes` package may not be imported,
+		// and we cannot do a "true" comparison with the `Buffer` object.
 		return se.X, strings.TrimPrefix(t.String(), "*") == "bytes.Buffer"
 	}
 

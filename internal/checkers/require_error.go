@@ -22,16 +22,16 @@ const requireErrorReport = "for error assertions use require"
 //
 // and requires
 //
-//	require.Error(t, err) // s.Require().Error(err)
+//	require.Error(t, err) // s.Require().Error(err), s.Require().Error(err)
 //	require.ErrorIs(t, err, io.EOF)
 //	require.ErrorAs(t, err, &target)
 //	...
 //
 // RequireError ignores:
-// - assertions in an `if` condition;
-// - assertions in a boolean expression;
-// - the entire `if-else[-if]` block if any condition contains an assertion;
-// - the last assertion in a block if no function or method calls follow it;
+// - assertions in the `if` condition;
+// - assertions in the bool expression;
+// - the entire `if-else[-if]` block, if there is an assertion in any `if` condition;
+// - the last assertion in the block, if there are no method/function calls after it;
 // - assertions in an explicit goroutine (including `http.Handler` and inline `sync.WaitGroup.Go` calls);
 // - assertions in an explicit testing cleanup function or suite teardown methods;
 // - sequences of NoError assertions.
@@ -153,7 +153,7 @@ func needToSkipBasedOnContext(
 	if currCall.rootIf != nil {
 		for _, rootCall := range otherCalls {
 			if (rootCall.rootIf == currCall.rootIf) && rootCall.inIfCond {
-				// Skip the entire if-else chain if any condition contains an assertion.
+				// Skip assertions in the entire if-else[-if] block, if any `if` condition contains an assertion.
 				return true
 			}
 		}

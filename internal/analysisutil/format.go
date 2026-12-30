@@ -7,8 +7,8 @@ import (
 	"go/token"
 )
 
-// NodeString formats an AST node as Go source code.
-// It returns an empty string if formatting fails.
+// NodeString is a more powerful analogue of types.ExprString.
+// Returns an empty string if the AST node is invalid.
 func NodeString(fset *token.FileSet, node ast.Node) string {
 	if v := formatNode(fset, node); v != nil {
 		return v.String()
@@ -16,8 +16,8 @@ func NodeString(fset *token.FileSet, node ast.Node) string {
 	return ""
 }
 
-// NodeBytes formats an AST node as a byte slice.
-// It returns nil if formatting fails.
+// NodeBytes works like NodeString but returns a byte slice.
+// Returns nil if the AST node is invalid.
 func NodeBytes(fset *token.FileSet, node ast.Node) []byte {
 	if v := formatNode(fset, node); v != nil {
 		return v.Bytes()

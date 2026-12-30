@@ -11,8 +11,9 @@ import (
 	"github.com/Antonboom/testifylint/internal/testify"
 )
 
-// SuiteMethodSignature warns when a suite test method takes arguments or returns values,
-// or when a custom method conflicts with a method defined by a suite interface.
+// SuiteMethodSignature warns when
+//   - suite's test methods have arguments or return values;
+//   - suite's custom (user) methods conflict with (shadows/overrides) suite functionality methods.
 type SuiteMethodSignature struct{}
 
 // NewSuiteMethodSignature constructs SuiteMethodSignature checker.
@@ -54,8 +55,9 @@ func (checker SuiteMethodSignature) Check(pass *analysis.Pass, insp *inspector.I
 
 // https://github.com/stretchr/testify/blob/master/suite/interfaces.go
 var suiteMethodToInterface = map[string]string{
-	// NOTE(a.telyshev): suite.Run already requires suite.TestingSuite.
-	// Checking the entire interface could flag a valid method because another method is missing.
+	// NOTE(a.telyshev): We ignore the suite.TestingSuite interface because
+	//  - suite.Run will not work for suite types that do not implement it;
+	//  - this interface has several methods, which may cause a false positive for one of the methods in the suite type.
 	"SetupSuite":      "SetupAllSuite",
 	"SetupTest":       "SetupTestSuite",
 	"TearDownSuite":   "TearDownAllSuite",
