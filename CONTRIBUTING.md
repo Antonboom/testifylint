@@ -17,6 +17,19 @@
   `testify`-specific use case, and whether extending an existing linter
   would be a better fit.
 
+## Code comments
+
+Use `NOTE(name):` for a non-obvious constraint, a deliberate exception, or a trade-off
+that a future change could overlook. Use your own name or handle and explain why
+the decision matters. For example:
+
+```go
+// NOTE(a.telyshev): Keep this check consistent with the errorsas pass in golang.org/x/tools.
+```
+
+Leave routine explanations, examples, and Go doc comments unsigned. Preserve the
+original signature when editing someone else's note.
+
 ## Before implementing a change
 
 Read the issue description, comments, and related issues. Use that history to understand

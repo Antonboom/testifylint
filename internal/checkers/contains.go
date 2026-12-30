@@ -92,7 +92,7 @@ func (checker Contains) checkSubset(pass *analysis.Pass, call *CallMeta) *analys
 
 	third := call.Args[2]
 	if hasStringType(pass, third) {
-		// Possible false positives because of format string.
+		// NOTE(a.telyshev): Possible false positives because of the format string.
 		return nil
 	}
 

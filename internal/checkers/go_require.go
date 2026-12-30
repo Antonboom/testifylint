@@ -18,8 +18,8 @@ const (
 	goRequireHTTPHandlerReportFormat = "do not use %s in http handlers"
 )
 
-// GoRequire takes idea from go vet's "testinggoroutine" check
-// and detects usage of require package's functions or assert.FailNow in the non-test goroutines
+// GoRequire takes the idea from go vet's "testinggoroutine" check
+// and detects the use of the require package's functions or assert.FailNow in non-test goroutines
 // as well as inline function literals passed to sync.WaitGroup.Go.
 //
 //	go func() {
@@ -58,10 +58,10 @@ func (checker *GoRequire) SetIgnoreHTTPHandlers(v bool) *GoRequire {
 // the implementation turned out to be terribly complicated.
 //
 // In simple words, the algorithm is as follows:
-//   - we walk along the call tree and store the status, whether we are in the test goroutine or not;
-//   - if we are in a test goroutine, then require is allowed, otherwise not;
-//   - when we encounter the launch of a subtest or `go` statement, the status changes;
-//   - in order to correctly handle the return to the correct status when exiting the current function,
+//   - we walk along the call tree and record whether we are in the test goroutine or not;
+//   - if we are in a test goroutine, then require is allowed. Otherwise, it is not.
+//   - when we encounter the launch of a subtest or a `go` statement, the status changes;
+//   - in order to restore the correct status when exiting the current function,
 //     we have to store a stack of statuses (inGoroutineRunningTestFunc).
 //
 // Other test functions called in the test function are also analyzed to make a verdict about the current function.
@@ -135,8 +135,8 @@ func (checker GoRequire) Check(pass *analysis.Pass, insp *inspector.Inspector) (
 
 		if isSubTestRun(pass, ce) {
 			if push {
-				// t.Run spawns the new testing goroutine and declines
-				// possible warnings from previous "simple" goroutine.
+				// t.Run spawns a new testing goroutine and suppresses
+				// possible warnings from the previous "simple" goroutine.
 				inGoroutineRunningTestFunc.Push(true)
 			} else {
 				inGoroutineRunningTestFunc.Pop()
@@ -152,7 +152,7 @@ func (checker GoRequire) Check(pass *analysis.Pass, insp *inspector.Inspector) (
 			return true
 		}
 		if inGoroutineRunningTestFunc.Last() {
-			// We are in testing goroutine and can skip any assertion checks.
+			// We are in the testing goroutine and can skip any assertion checks.
 			return true
 		}
 
@@ -253,7 +253,7 @@ func (checker GoRequire) checkFunc(
 			return true
 		}
 
-		if isWaitGroupGoCall(pass, ce) { // The similar to GoStmt.
+		if isWaitGroupGoCall(pass, ce) { // Similar to GoStmt.
 			return false
 		}
 
@@ -274,7 +274,7 @@ func (checker GoRequire) checkFunc(
 		}
 	})
 
-	// A negative result can be incomplete inside a recursive call cycle.
+	// NOTE(a.telyshev): A negative result can be incomplete inside a recursive call cycle.
 	if terminates {
 		terminatingFuncs[fd] = true
 	}
@@ -302,7 +302,7 @@ func (checker GoRequire) checkCall(call *CallMeta) goRequireVerdict {
 type funcDeclarations map[*types.Func]*ast.FuncDecl
 
 // Get returns the declaration of a called function or method.
-// Currently, only static calls within the same package are supported, otherwise returns nil.
+// Currently, only static calls within the same package are supported. Otherwise, Get returns nil.
 func (fd funcDeclarations) Get(pass *analysis.Pass, ce *ast.CallExpr) *ast.FuncDecl {
 	return fd[typeutil.StaticCallee(pass.TypesInfo, ce)]
 }

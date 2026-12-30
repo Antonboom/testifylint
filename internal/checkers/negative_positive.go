@@ -55,7 +55,7 @@ func (checker NegativePositive) checkNegative(pass *analysis.Pass, call *CallMet
 			})
 	}
 
-	// NOTE(a.telyshev): We ignore uint and len asserts as being no sense for assert.Negative.
+	// NOTE(a.telyshev): We ignore uint and len asserts because they make no sense for assert.Negative.
 
 	switch call.Fn.NameFTrimmed {
 	case "Less":

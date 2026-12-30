@@ -31,10 +31,10 @@ const requireErrorReport = "for error assertions use require"
 // - assertions in the `if` condition;
 // - assertions in the bool expression;
 // - the entire `if-else[-if]` block, if there is an assertion in any `if` condition;
-// - the last assertion in the block, if there are no methods/functions calls after it;
+// - the last assertion in the block, if there are no method/function calls after it;
 // - assertions in an explicit goroutine (including `http.Handler` and inline `sync.WaitGroup.Go` calls);
 // - assertions in an explicit testing cleanup function or suite teardown methods;
-// - sequence of NoError assertions.
+// - sequences of NoError assertions.
 //
 // Indirect goroutine callbacks, such as `go callback()` or `wg.Go(callback)`, are not supported.
 type RequireError struct {
@@ -153,7 +153,7 @@ func needToSkipBasedOnContext(
 	if currCall.rootIf != nil {
 		for _, rootCall := range otherCalls {
 			if (rootCall.rootIf == currCall.rootIf) && rootCall.inIfCond {
-				// Skip assertions in the entire if-else[-if] block, if some of "if condition" contains assertion.
+				// Skip assertions in the entire if-else[-if] block, if any `if` condition contains an assertion.
 				return true
 			}
 		}

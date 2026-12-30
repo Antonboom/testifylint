@@ -35,7 +35,7 @@ func anyCondSatisfaction(pass *analysis.Pass, p predicate, vals ...ast.Expr) boo
 	return false
 }
 
-// p transforms simple is-function in a predicate.
+// p transforms a simple is-function into a predicate.
 func p(fn func(e ast.Expr) bool) predicate {
 	return func(_ *analysis.Pass, e ast.Expr) bool {
 		return fn(e)

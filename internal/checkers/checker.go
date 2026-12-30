@@ -5,12 +5,12 @@ import (
 	"golang.org/x/tools/go/ast/inspector"
 )
 
-// Checker describes named checker.
+// Checker describes a named checker.
 type Checker interface {
 	Name() string
 }
 
-// RegularChecker check assertion call presented in CallMeta form.
+// RegularChecker checks an assertion call presented in CallMeta form.
 type RegularChecker interface {
 	Checker
 	Check(pass *analysis.Pass, call *CallMeta) *analysis.Diagnostic
