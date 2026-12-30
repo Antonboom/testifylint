@@ -2,6 +2,7 @@ package checkers
 
 import (
 	"go/ast"
+	"go/token"
 	"regexp"
 
 	"golang.org/x/tools/go/analysis"
@@ -63,7 +64,10 @@ func (checker RequireError) Check(pass *analysis.Pass, insp *inspector.Inspector
 			return true
 		}
 
-		parent := cursor.Parent()
+		parent := cursor.UnparenEnclosing().Parent()
+		if unary, ok := parent.Node().(*ast.UnaryExpr); ok && unary.Op == token.NOT {
+			parent = parent.UnparenEnclosing().Parent()
+		}
 		_, prevIsIfStmt := parent.Node().(*ast.IfStmt)
 		_, prevIsAssignStmt := parent.Node().(*ast.AssignStmt)
 		_, prevPrevIsIfStmt := parent.Parent().Node().(*ast.IfStmt)

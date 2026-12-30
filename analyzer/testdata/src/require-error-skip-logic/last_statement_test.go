@@ -26,6 +26,13 @@ func checkResult(t *testing.T, err, expectedErr error) {
 	assert.NoError(t, err)
 }
 
+func checkGuard(t *testing.T, result *int, err error) {
+	if !assert.NoError(t, err) {
+		return
+	}
+	assert.Equal(t, 42, *result)
+}
+
 func checkSwitch(t *testing.T, err error) {
 	switch {
 	case assert.NoError(t, err):

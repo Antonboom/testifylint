@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -57,6 +58,18 @@ func (s *cleanupSuite) TestLastStatement() {
 		done <- true
 	})
 }
+
+func TestCleanupGuard(t *testing.T) {
+	t.Cleanup(func() {
+		conn, err := acquireConnection()
+		if !assert.NoError(t, err) {
+			return
+		}
+		assert.NoError(t, conn.Close())
+	})
+}
+
+func acquireConnection() (io.Closer, error) { return nil, io.EOF }
 
 func (s *cleanupSuite) TestCleanupLoop() {
 	var resources []io.Closer
