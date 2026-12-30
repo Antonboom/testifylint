@@ -8,7 +8,7 @@ import (
 )
 
 // NodeString is a more powerful analogue of types.ExprString.
-// Return empty string if node AST is invalid.
+// Returns an empty string if the AST node is invalid.
 func NodeString(fset *token.FileSet, node ast.Node) string {
 	if v := formatNode(fset, node); v != nil {
 		return v.String()
@@ -16,8 +16,8 @@ func NodeString(fset *token.FileSet, node ast.Node) string {
 	return ""
 }
 
-// NodeBytes works as NodeString but returns a byte slice.
-// Return nil if node AST is invalid.
+// NodeBytes works like NodeString but returns a byte slice.
+// Returns nil if the AST node is invalid.
 func NodeBytes(fset *token.FileSet, node ast.Node) []byte {
 	if v := formatNode(fset, node); v != nil {
 		return v.Bytes()

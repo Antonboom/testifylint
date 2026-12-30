@@ -5,7 +5,7 @@ import (
 	"go/types"
 )
 
-// ObjectOf works in context of Golang package and returns types.Object for the given object's package and name.
+// ObjectOf works in the context of a Go package and returns types.Object for the given object's package and name.
 // The search is based on the provided package and its dependencies (imports).
 // Returns nil if the object is not found.
 func ObjectOf(pkg *types.Package, objPkg, objName string) types.Object {
@@ -21,7 +21,7 @@ func ObjectOf(pkg *types.Package, objPkg, objName string) types.Object {
 	return nil
 }
 
-// IsObj returns true if expression is identifier which notes to given types.Object.
+// IsObj returns true if the expression is an identifier that refers to the given types.Object.
 // Useful in combination with types.Universe objects.
 func IsObj(typesInfo *types.Info, expr ast.Expr, expected types.Object) bool {
 	id, ok := expr.(*ast.Ident)

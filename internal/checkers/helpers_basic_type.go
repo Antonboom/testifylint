@@ -144,13 +144,13 @@ func isFunc(pass *analysis.Pass, e ast.Expr) bool {
 	return ok
 }
 
-// isByteArray returns true if expression is `[]byte` itself.
+// isByteArray returns true if the expression is `[]byte` itself.
 func isByteArray(e ast.Expr) bool {
 	at, ok := e.(*ast.ArrayType)
 	return ok && isIdentWithName("byte", at.Elt)
 }
 
-// hasBytesType returns true if the expression is of `[]byte` type or its underlying is `[]byte` type.
+// hasBytesType returns true if the expression's type or underlying type is `[]byte`.
 func hasBytesType(pass *analysis.Pass, e ast.Expr) bool {
 	t := pass.TypesInfo.TypeOf(e)
 	if t == nil {
@@ -166,7 +166,7 @@ func hasBytesType(pass *analysis.Pass, e ast.Expr) bool {
 	return ok && el.Kind() == types.Uint8
 }
 
-// hasStringType returns true if the expression is of `string` type or its underlying is `string` type.
+// hasStringType returns true if the expression's type or underlying type is `string`.
 func hasStringType(pass *analysis.Pass, e ast.Expr) bool {
 	basicType, ok := pass.TypesInfo.TypeOf(e).Underlying().(*types.Basic)
 	return ok && basicType.Kind() == types.String

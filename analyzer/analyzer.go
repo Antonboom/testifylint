@@ -53,8 +53,8 @@ type testifyLint struct {
 
 func (tl *testifyLint) run(pass *analysis.Pass) (any, error) {
 	// NOTE(a.telyshev): There are no premature optimizations like "scan only _test.go" or
-	// "scan only files with testify imports", since it could lead to skip files
-	// with assertions (etc. test helpers in regular Go files or suite methods).
+	// "scan only files with testify imports", since they could cause us to skip files
+	// with assertions (e.g. test helpers in regular Go files or suite methods).
 	insp, ok := pass.ResultOf[inspect.Analyzer].(*inspector.Inspector)
 	if !ok {
 		return nil, nil

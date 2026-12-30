@@ -124,7 +124,7 @@ func (cfg Config) Validate() error {
 	return nil
 }
 
-// BindToFlags binds Config fields to according flags.
+// BindToFlags binds Config fields to the corresponding flags.
 func BindToFlags(cfg *Config, fs *flag.FlagSet) {
 	fs.BoolVar(&cfg.EnableAll, "enable-all", false, "enable all checkers")
 	fs.Var(&cfg.DisabledCheckers, "disable", "comma separated list of disabled checkers (to exclude from enabled by default)")

@@ -17,7 +17,7 @@ var (
 	_ flag.Value = (*EnumValue[checkers.SuiteExtraAssertCallMode])(nil)
 )
 
-// KnownCheckersValue implements comma separated list of testify checkers.
+// KnownCheckersValue implements a comma-separated list of `testify` checkers.
 type KnownCheckersValue []string
 
 func (kcv KnownCheckersValue) String() string {
@@ -41,7 +41,7 @@ func (kcv KnownCheckersValue) Contains(v string) bool {
 }
 
 // RegexpValue is a special wrapper for support of flag.FlagSet over regexp.Regexp.
-// Original regexp is available through RegexpValue.Regexp.
+// The original regexp is available through RegexpValue.Regexp.
 type RegexpValue struct {
 	*regexp.Regexp
 }

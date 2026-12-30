@@ -122,7 +122,7 @@ func formatComparesOperand(pass *analysis.Pass, operand ast.Expr) (string, bool)
 		return "", false
 	}
 
-	// Recheck without the comparison's context, which may have changed the operand's type.
+	// NOTE(a.telyshev): Recheck without the comparison's context, which may have changed the operand's type.
 	argumentInfo := types.Info{Types: make(map[ast.Expr]types.TypeAndValue)}
 	if err := types.CheckExpr(pass.Fset, pass.Pkg, operand.Pos(), operand, &argumentInfo); err != nil {
 		return "", false
