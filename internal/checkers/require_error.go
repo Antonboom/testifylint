@@ -2,10 +2,10 @@ package checkers
 
 import (
 	"go/ast"
-	"go/token"
 	"regexp"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/ast/edge"
 	"golang.org/x/tools/go/ast/inspector"
 )
 
@@ -64,23 +64,14 @@ func (checker RequireError) Check(pass *analysis.Pass, insp *inspector.Inspector
 			return true
 		}
 
-		parent := cursor.UnparenEnclosing().Parent()
-		if unary, ok := parent.Node().(*ast.UnaryExpr); ok && unary.Op == token.NOT {
-			parent = parent.UnparenEnclosing().Parent()
-		}
-		_, prevIsIfStmt := parent.Node().(*ast.IfStmt)
-		_, prevIsAssignStmt := parent.Node().(*ast.AssignStmt)
-		_, prevPrevIsIfStmt := parent.Parent().Node().(*ast.IfStmt)
-		inIfCond := prevIsIfStmt || (prevPrevIsIfStmt && prevIsAssignStmt)
-
-		_, inBoolExpr := parent.Node().(*ast.BinaryExpr)
+		rootIf, inIfCond, inBoolExpr := findCallContext(cursor)
 
 		callExpr := cursor.Node().(*ast.CallExpr)
 		testifyCall := NewCallMeta(pass, callExpr)
 
 		call := &callMeta{
 			testifyCall:  testifyCall,
-			rootIf:       findRootIf(cursor),
+			rootIf:       rootIf,
 			isLast:       testifyCall != nil && fID.meta.isLastStatement(cursor),
 			parentBlock:  findNearestNode[*ast.BlockStmt](cursor),
 			inIfCond:     inIfCond,
@@ -159,17 +150,28 @@ func needToSkipBasedOnContext(currCall *callMeta, otherCalls []*callMeta) bool {
 	return false
 }
 
-func findRootIf(cursor inspector.Cursor) *ast.IfStmt {
-	for root := range cursor.Enclosing((*ast.IfStmt)(nil)) {
-		for {
-			parent := root.Parent()
-			if _, ok := parent.Node().(*ast.IfStmt); !ok {
-				return root.Node().(*ast.IfStmt)
-			}
-			root = parent
+func findCallContext(cursor inspector.Cursor) (rootIf *ast.IfStmt, inIfCond, inBoolExpr bool) {
+	for c := range cursor.Enclosing() {
+		switch c.Node().(type) {
+		case *ast.FuncDecl, *ast.FuncLit:
+			return nil, false, inBoolExpr
+		case *ast.BinaryExpr:
+			inBoolExpr = true
 		}
+
+		root := c.Parent()
+		if _, ok := root.Node().(*ast.IfStmt); !ok {
+			continue
+		}
+
+		kind := c.ParentEdgeKind()
+		inIfCond = kind == edge.IfStmt_Cond || kind == edge.IfStmt_Init
+		for root.ParentEdgeKind() == edge.IfStmt_Else {
+			root = root.Parent()
+		}
+		return root.Node().(*ast.IfStmt), inIfCond, inBoolExpr
 	}
-	return nil
+	return nil, false, inBoolExpr
 }
 
 func markCallsInNoErrorSequence(callsByBlock map[*ast.BlockStmt][]*callMeta) {
