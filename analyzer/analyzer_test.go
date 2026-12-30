@@ -180,6 +180,15 @@ func TestTestifyLint_NotDefaultCases(t *testing.T) {
 			},
 		},
 		{
+			dir: "graceful-teardown-issue142",
+			flags: map[string]string{
+				"disable-all": "true",
+				"enable": checkers.NewGracefulTeardown().Name() + "," +
+					checkers.NewGoRequire().Name() + "," +
+					checkers.NewRequireError().Name(),
+			},
+		},
+		{
 			dir:   "not-std-funcs",
 			flags: map[string]string{"enable-all": "true"},
 		},

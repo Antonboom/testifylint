@@ -102,6 +102,7 @@ https://golangci-lint.run/docs/linters/configuration/#testifylint
 | [float-compare](#float-compare)                     | ❌                  | ❌       |
 | [formatter](#formatter)                             | ✅                  | 🤏      |
 | [go-require](#go-require)                           | ✅                  | ❌       |
+| [graceful-teardown](#graceful-teardown)             | ❌                  | ❌       |
 | [len](#len)                                         | ✅                  | ✅       |
 | [mock-expect](#mock-expect)                         | ✅                  | 🤏      |
 | [negative-positive](#negative-positive)             | ✅                  | ✅       |
@@ -958,6 +959,45 @@ P.S. Look at [testify's issue](https://github.com/stretchr/testify/issues/772), 
 
 ---
 
+### graceful-teardown
+
+```go
+❌
+func (s *ServiceIntegrationSuite) TearDownTest() {
+    s.Require().NoError(s.producer.Close())
+    s.Require().NoError(s.consumer.Close())
+}
+
+t.Cleanup(func() {
+    require.NoError(t, db.Close())
+    require.NoError(t, conn.Close())
+})
+
+✅
+func (s *ServiceIntegrationSuite) TearDownTest() {
+    s.NoError(s.producer.Close())
+    s.NoError(s.consumer.Close())
+}
+
+t.Cleanup(func() {
+    assert.NoError(t, db.Close())
+    require.NoError(t, conn.Close())
+})
+```
+
+**Autofix**: false. <br>
+**Enabled by default**: false. <br>
+**Reason**: Possible resource leaks and skipped suite teardown steps, because a failed `require` assertion or
+`assert.FailNow` stops the current goroutine.
+
+In inline `t.Cleanup` callbacks, the checker allows a fatal assertion as the last statement or right before
+`return`. Other registered callbacks still run. A fatal assertion at the end of a cleanup loop can still
+skip the remaining iterations. In suite teardown methods, even a final fatal assertion can skip subsequent
+hooks. Review the cleanup logic before replacing fatal assertions,
+since the remaining statements may rely on a successful assertion.
+
+---
+
 ### len
 
 ```go
@@ -1157,7 +1197,7 @@ Also, to minimize false positives, `require-error` ignores:
 - assertions in the `if` condition;
 - assertions in the bool expression;
 - the entire `if-else[-if]` block, if there is an assertion in any `if` condition;
-- the last assertion in the block, if there are no methods/functions calls after it;
+- assertions at the end of a function or immediately before a simple return;
 - assertions in an explicit goroutine (including `http.Handler` and inline `sync.WaitGroup.Go` calls); indirect
   callbacks, such as `go callback()` or `wg.Go(callback)`, are not supported;
 - assertions in an explicit testing cleanup function or suite teardown methods;

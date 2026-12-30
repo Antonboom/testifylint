@@ -64,6 +64,20 @@ func TestCrazyCondition(t *testing.T) {
 	}
 }
 
+func checkAssertInCompoundCondition(t *testing.T, ready bool, err error) {
+	if ready && assert.NoError(t, err) {
+		assert.NoError(t, operation())
+	} else {
+		assert.Error(t, err)
+	}
+	t.Log("done")
+}
+
+func checkNegatedBoolExpr(t *testing.T, ready bool, err error) {
+	ok := !assert.NoError(t, err) && ready
+	t.Log(ok)
+}
+
 func TestAssertInElseIf(t *testing.T) {
 	for _, tc := range []struct {
 		filenames    []string

@@ -5,6 +5,7 @@ import (
 	"regexp"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/ast/edge"
 	"golang.org/x/tools/go/ast/inspector"
 )
 
@@ -31,7 +32,7 @@ const requireErrorReport = "for error assertions use require"
 // - assertions in the `if` condition;
 // - assertions in the bool expression;
 // - the entire `if-else[-if]` block, if there is an assertion in any `if` condition;
-// - the last assertion in the block, if there are no method/function calls after it;
+// - assertions at the end of a function or immediately before a simple return;
 // - assertions in an explicit goroutine (including `http.Handler` and inline `sync.WaitGroup.Go` calls);
 // - assertions in an explicit testing cleanup function or suite teardown methods;
 // - sequences of NoError assertions.
@@ -63,22 +64,15 @@ func (checker RequireError) Check(pass *analysis.Pass, insp *inspector.Inspector
 			return true
 		}
 
-		parent := cursor.Parent()
-		_, prevIsIfStmt := parent.Node().(*ast.IfStmt)
-		_, prevIsAssignStmt := parent.Node().(*ast.AssignStmt)
-		_, prevPrevIsIfStmt := parent.Parent().Node().(*ast.IfStmt)
-		inIfCond := prevIsIfStmt || (prevPrevIsIfStmt && prevIsAssignStmt)
-
-		_, inBoolExpr := parent.Node().(*ast.BinaryExpr)
+		rootIf, inIfCond, inBoolExpr := findCallContext(cursor)
 
 		callExpr := cursor.Node().(*ast.CallExpr)
 		testifyCall := NewCallMeta(pass, callExpr)
 
 		call := &callMeta{
-			call:         callExpr,
 			testifyCall:  testifyCall,
-			rootIf:       findRootIf(cursor),
-			parentIf:     findNearestNode[*ast.IfStmt](cursor),
+			rootIf:       rootIf,
+			isLast:       testifyCall != nil && fID.meta.isLastStatement(cursor),
 			parentBlock:  findNearestNode[*ast.BlockStmt](cursor),
 			inIfCond:     inIfCond,
 			inBoolExpr:   inBoolExpr,
@@ -105,11 +99,10 @@ func (checker RequireError) Check(pass *analysis.Pass, insp *inspector.Inspector
 	markCallsInNoErrorSequence(callsByBlock)
 
 	for funcInfo, calls := range callsByFunc {
-		for i, c := range calls {
-			if m := funcInfo.meta; m.isTestCleanup || m.isGoroutine || m.isHTTPHandler {
-				continue
-			}
-
+		if m := funcInfo.meta; m.isTestCleanup || m.isSuiteTeardown || m.isGoroutine || m.isHTTPHandler {
+			continue
+		}
+		for _, c := range calls {
 			if c.testifyCall == nil {
 				continue
 			}
@@ -125,7 +118,7 @@ func (checker RequireError) Check(pass *analysis.Pass, insp *inspector.Inspector
 			case "Error", "ErrorIs", "ErrorAs", "EqualError", "ErrorContains", "NoError", "NotErrorIs":
 			}
 
-			if needToSkipBasedOnContext(c, i, calls, callsByBlock) {
+			if needToSkipBasedOnContext(c, calls) {
 				continue
 			}
 			if p := checker.fnPattern; p != nil && !p.MatchString(c.testifyCall.Fn.Name) {
@@ -140,13 +133,8 @@ func (checker RequireError) Check(pass *analysis.Pass, insp *inspector.Inspector
 	return diagnostics
 }
 
-func needToSkipBasedOnContext(
-	currCall *callMeta,
-	currCallIndex int,
-	otherCalls []*callMeta,
-	callsByBlock map[*ast.BlockStmt][]*callMeta,
-) bool {
-	if currCall.inIfCond || currCall.inBoolExpr || currCall.inNoErrorSeq {
+func needToSkipBasedOnContext(currCall *callMeta, otherCalls []*callMeta) bool {
+	if currCall.inIfCond || currCall.inBoolExpr || currCall.inNoErrorSeq || currCall.isLast {
 		return true
 	}
 
@@ -159,50 +147,31 @@ func needToSkipBasedOnContext(
 		}
 	}
 
-	block := currCall.parentBlock
-	blockCalls := callsByBlock[block]
-	isLastCallInBlock := blockCalls[len(blockCalls)-1] == currCall
-
-	noCallsAfter := true
-
-	_, blockEndWithReturn := block.List[len(block.List)-1].(*ast.ReturnStmt)
-	if !blockEndWithReturn {
-		for i := currCallIndex + 1; i < len(otherCalls); i++ {
-			nextCall := otherCalls[i]
-			nextCallInElseBlock := false
-
-			if pIf := currCall.parentIf; pIf != nil && pIf.Else != nil {
-				ast.Inspect(pIf.Else, func(n ast.Node) bool {
-					if n == nextCall.call {
-						nextCallInElseBlock = true
-						return false
-					}
-					return true
-				})
-			}
-
-			if !nextCallInElseBlock {
-				noCallsAfter = false
-				break
-			}
-		}
-	}
-
-	// Skip assertion if this is the last operation in the test.
-	return isLastCallInBlock && noCallsAfter
+	return false
 }
 
-func findRootIf(cursor inspector.Cursor) *ast.IfStmt {
-	for root := range cursor.Enclosing((*ast.IfStmt)(nil)) {
-		for {
-			parent := root.Parent()
-			if _, ok := parent.Node().(*ast.IfStmt); !ok {
-				return root.Node().(*ast.IfStmt)
-			}
-			root = parent
+func findCallContext(cursor inspector.Cursor) (rootIf *ast.IfStmt, inIfCond, inBoolExpr bool) {
+	for c := range cursor.Enclosing() {
+		switch c.Node().(type) {
+		case *ast.FuncDecl, *ast.FuncLit:
+			return nil, false, inBoolExpr
+		case *ast.BinaryExpr:
+			inBoolExpr = true
 		}
+
+		root := c.Parent()
+		if _, ok := root.Node().(*ast.IfStmt); !ok {
+			continue
+		}
+
+		kind := c.ParentEdgeKind()
+		inIfCond = kind == edge.IfStmt_Cond || kind == edge.IfStmt_Init
+		for root.ParentEdgeKind() == edge.IfStmt_Else {
+			root = root.Parent()
+		}
+		return root.Node().(*ast.IfStmt), inIfCond, inBoolExpr
 	}
-	return nil
+	return nil, false, inBoolExpr
 }
 
 func markCallsInNoErrorSequence(callsByBlock map[*ast.BlockStmt][]*callMeta) {
@@ -234,10 +203,9 @@ func markCallsInNoErrorSequence(callsByBlock map[*ast.BlockStmt][]*callMeta) {
 }
 
 type callMeta struct {
-	call         *ast.CallExpr
 	testifyCall  *CallMeta
 	rootIf       *ast.IfStmt // The root `if` in if-else[-if] chain.
-	parentIf     *ast.IfStmt // The nearest `if`, can be equal with rootIf.
+	isLast       bool
 	parentBlock  *ast.BlockStmt
 	inIfCond     bool // True for code like `if assert.ErrorAs(t, err, &target) {`.
 	inBoolExpr   bool // True for code like `assert.Error(t, err) && assert.ErrorContains(t, err, "value")`
