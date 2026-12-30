@@ -34,7 +34,7 @@ import (
 //	assert.Len(t, arr, value)
 //	assert.Len(t, arr, len(expArr))
 //
-// The checker ignores assertions in which length checking is not a priority, e.g
+// The checker ignores comparisons of an expected length with a variable, for example
 //
 //	assert.Equal(t, len(arr), value)
 type Len struct{}

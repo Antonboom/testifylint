@@ -52,7 +52,7 @@ func (checker EncodedCompare) Check(pass *analysis.Pass, call *CallMeta) *analys
 	a, aIsExplicitJSON := checker.unwrap(pass, lhs)
 	b, bIsExplicitJSON := checker.unwrap(pass, rhs)
 
-	// NOTE(a.telyshev): Ignore bullshit arguments.
+	// NOTE(a.telyshev): Only compare strings and byte slices after unwrapping.
 	if !hasBytesType(pass, a) && !hasStringType(pass, a) {
 		return nil
 	}
@@ -88,8 +88,9 @@ func (checker EncodedCompare) Check(pass *analysis.Pass, call *CallMeta) *analys
 	return nil
 }
 
-// unwrap unwraps expression from string, []byte, strings.Replace(All), strings.Trim(Space) and json.RawMessage conversions.
-// Returns true in the second argument, if json.RawMessage was in the chain.
+// unwrap strips string, []byte and json.RawMessage conversions and calls to
+// strings.Replace, strings.ReplaceAll, strings.Trim and strings.TrimSpace.
+// The second result reports whether the chain contains a non-nil json.RawMessage conversion.
 func (checker EncodedCompare) unwrap(pass *analysis.Pass, e ast.Expr) (ast.Expr, bool) {
 	ce, ok := e.(*ast.CallExpr)
 	if !ok {
@@ -100,7 +101,7 @@ func (checker EncodedCompare) unwrap(pass *analysis.Pass, e ast.Expr) (ast.Expr,
 	}
 
 	if isJSONRawMessageCast(pass, ce) {
-		if isNil(ce.Args[0]) { // NOTE(a.telyshev): Ignore json.RawMessage(nil) case.
+		if isNil(ce.Args[0]) { // NOTE(a.telyshev): Ignore json.RawMessage(nil).
 			return checker.unwrap(pass, ce.Args[0])
 		}
 

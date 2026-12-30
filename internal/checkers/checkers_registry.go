@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// registry stores checkers meta-information in checkers' priority order.
+// registry lists checkers in priority order.
 var registry = checkersRegistry{
 	// Regular checkers.
 	{factory: asCheckerFactory(NewZero), enabledByDefault: true},
@@ -106,7 +106,7 @@ func IsEnabledByDefault(name string) bool {
 	return ok && meta.enabledByDefault
 }
 
-// SortByPriority mutates the input checkers names by sorting them in checker priority order.
+// SortByPriority sorts checker names in place by priority.
 // Ignores unknown checkers. For pre-validation use Get or IsKnown.
 func SortByPriority(checkers []string) {
 	slices.SortFunc(checkers, func(lhs, rhs string) int {

@@ -12,29 +12,28 @@ import (
 	"github.com/Antonboom/testifylint/internal/testify"
 )
 
-// CallMeta stores meta info about assertion function/method call, for example
+// CallMeta describes a call to an assertion function or method, for example
 //
 //	assert.Equal(t, 42, result, "helpful comment")
 type CallMeta struct {
 	// Call stores the original AST call expression.
 	Call *ast.CallExpr
-	// Range contains start and end position of assertion call.
+	// Range contains the start and end positions of the assertion call.
 	analysis.Range
-	// Obj contains Assertions or CollectT object, can be nil in case of package (not object) call.
+	// Obj identifies the Assertions or CollectT receiver. It is nil for package-level calls.
 	Obj types.Object
-	// IsAssert true if this is "testify/assert" package (or object) call.
+	// IsAssert is true for calls to functions or methods from "testify/assert".
 	IsAssert bool
 	// Selector is the AST expression of "assert.Equal".
 	Selector *ast.SelectorExpr
-	// SelectorXStr is a string representation of Selector's left part – value before point, e.g. "assert".
+	// SelectorXStr is the expression before the dot, e.g. "assert".
 	SelectorXStr string
-	// Fn stores meta info about assertion function itself.
+	// Fn describes the assertion function.
 	Fn FnMeta
-	// Args stores assertion call arguments but without `t *testing.T` argument.
-	// E.g [42, result, "helpful comment"].
+	// Args contains the assertion arguments after removing the testing argument.
+	// For example, [42, result, "helpful comment"].
 	Args []ast.Expr
-	// ArgsRaw stores assertion call initial arguments.
-	// E.g [t, 42, result, "helpful comment"].
+	// ArgsRaw contains the original arguments, e.g. [t, 42, result, "helpful comment"].
 	ArgsRaw []ast.Expr
 }
 
@@ -42,27 +41,26 @@ func (c CallMeta) String() string {
 	return c.SelectorXStr + "." + c.Fn.Name
 }
 
-// IsPkg true if this is package (not object) call.
+// IsPkg reports whether the call is to a package-level function.
 func (c CallMeta) IsPkg() bool {
 	return c.Obj == nil
 }
 
-// FnMeta stores meta info about assertion function itself, for example "Equal".
+// FnMeta describes an assertion function such as "Equal".
 type FnMeta struct {
-	// Range contains start and end position of function Name.
+	// Range contains the start and end positions of the function name.
 	analysis.Range
 	// Name is a function name.
 	Name string
-	// NameFTrimmed is a function name without "f" suffix.
+	// NameFTrimmed is the function name without the "f" suffix.
 	NameFTrimmed string
-	// IsFmt is true if function is formatted, e.g. "Equalf".
+	// IsFmt is true for formatted assertions such as "Equalf".
 	IsFmt bool
-	// Signature represents assertion signature.
+	// Signature is the assertion's signature.
 	Signature *types.Signature
 }
 
-// NewCallMeta returns meta information about testify assertion call.
-// Returns nil if ast.CallExpr is not testify call.
+// NewCallMeta describes a `testify` assertion call. It returns nil for other calls.
 func NewCallMeta(pass *analysis.Pass, ce *ast.CallExpr) *CallMeta {
 	funcObj, ok := typeutil.Callee(pass.TypesInfo, ce).(*types.Func)
 	if !ok {
@@ -80,9 +78,8 @@ func NewCallMeta(pass *analysis.Pass, ce *ast.CallExpr) *CallMeta {
 	var obj types.Object
 	var pkg *types.Package
 
-	// NOTE(a.telyshev): It's not obvious, but Recv() returns enclosing type
-	// for methods from embedded types (like suite.Suite).
-	// But, for example, SelectorExpr.X returns the embedding type (e.g. MySuite).
+	// NOTE(a.telyshev): For a promoted method, Recv() gives the embedded type
+	// (e.g. suite.Suite), while SelectorExpr.X has the embedding type (e.g. MySuite).
 
 	if rcv := sig.Recv(); rcv != nil { //nolint:nestif // Types hell.
 		if ptr, ok := rcv.Type().(*types.Pointer); ok {
@@ -116,7 +113,7 @@ func NewCallMeta(pass *analysis.Pass, ce *ast.CallExpr) *CallMeta {
 	}
 
 	args := ce.Args
-	if obj == nil { // NOT(a.telyshev): Remove `t` from pkg-level assertions, if exists.
+	if obj == nil { // NOTE(a.telyshev): Remove the testing argument from package-level assertions when present.
 		args = trimTArg(pass, args)
 	}
 

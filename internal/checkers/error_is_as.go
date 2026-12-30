@@ -129,7 +129,7 @@ func (checker ErrorIsAs) Check(pass *analysis.Pass, call *CallMeta) *analysis.Di
 			return nil
 		}
 
-		// NOTE(a.telyshev): Logic below must be consistent with
+		// NOTE(a.telyshev): Keep this check consistent with the errorsas pass in golang.org/x/tools.
 		// https://cs.opensource.google/go/x/tools/+/master:go/analysis/passes/errorsas/errorsas.go
 
 		var (

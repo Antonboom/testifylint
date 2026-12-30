@@ -28,10 +28,11 @@ import (
 //	assert.Errorf(t, err, "test %s", test.testName)
 //	assert.Truef(t, targetTs.Equal(ts), "the timestamp should be as expected (%s) but was %s", targetTs, ts)
 //
-// It also checks that there are no arguments in `msgAndArgs` if the message is not a string,
-// and additionally checks that the first argument of `msgAndArgs` is a not empty string.
+// The checker flags empty messages and calls that pass a non-string message
+// followed by formatting arguments.
 //
-// Finally, it checks that failure message in Fail and FailNow is not used as a format string (which won't work).
+// Fail and FailNow treat the failure message as plain text, so the checker flags
+// attempts to use it as a format string.
 type Formatter struct {
 	checkFormatString bool
 	requireFFuncs     bool
@@ -102,7 +103,7 @@ func (checker Formatter) checkNotFmtAssertion(pass *analysis.Pass, call *CallMet
 
 	if hasStringType(pass, msgAndArgs) { //nolint:nestif // This is the best option of code organization :(
 		format, err := strconv.Unquote(analysisutil.NodeString(pass.Fset, msgAndArgs))
-		if nil == err && format == "" { // Unquote failed for not string literals.
+		if nil == err && format == "" { // Unquote fails for expressions that are not string literals.
 			var fixes []analysis.SuggestedFix
 			if isSingleMsgAndArgElem {
 				fixes = append(fixes, analysis.SuggestedFix{
@@ -157,7 +158,7 @@ func (checker Formatter) checkFmtAssertion(pass *analysis.Pass, call *CallMeta) 
 
 	format, err := strconv.Unquote(analysisutil.NodeString(pass.Fset, msg))
 	if err != nil {
-		// Unreachable, because msg is a string literal in formatted assertion.
+		// The format may be a variable or another expression.
 		return nil
 	}
 	if format == "" {
@@ -260,7 +261,7 @@ func getMsgPosition(sig *types.Signature) int {
 		param := sig.Params().At(i)
 
 		if b, ok := param.Type().(*types.Basic); ok && b.Kind() == types.String && (param.Name() == "msg" ||
-			param.Name() == "format") { // NOTE(a.telyshev): assert.CollectT case.
+			param.Name() == "format") { // NOTE(a.telyshev): assert.CollectT uses "format" instead of "msg".
 			return i
 		}
 	}

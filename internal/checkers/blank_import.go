@@ -10,8 +10,8 @@ import (
 	"github.com/Antonboom/testifylint/internal/testify"
 )
 
-// BlankImport detects useless blank imports of testify's packages.
-// These imports are useless since testify doesn't do any magic with init() function.
+// BlankImport detects unnecessary blank imports of `testify` packages.
+// Importing these packages solely for their initialization has no effect on tests.
 //
 // The checker detects situations like
 //
